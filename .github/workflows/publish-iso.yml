@@ -22,7 +22,7 @@ jobs:
           sumfile=$(ls iso/*.iso.sha256)
           name=$(basename "$sumfile" .sha256)
           cat $(ls iso/"$name".chunk* | sort -V) > "$name"
-          sha256sum -c "$sumfile" --ignore-missing 2>/dev/null || (cd . && sha256sum -c <(sed "s|  .*|  $name|" "$sumfile"))
+          sha256sum -c "$sumfile"   # the .sha256 lists the bare file name, joined here in the repo root
           echo "ISO=$name" >> "$GITHUB_ENV"
           ls -lh "$name"
       - name: Create the release
