@@ -190,21 +190,11 @@
         g.save();
         g.globalAlpha = a;
         g.shadowColor = 'rgba(255, 196, 36, .55)'; g.shadowBlur = 28;
-        // version badge: Z mark + "OS 1.0 · CHILL"
-        const bx = badge.x, by = badge.y + 6, bh = Math.max(18, wordH * 0.34);
-        const label = 'OS 1.0  ·  CHILL';
-        g.font = `600 ${Math.round(bh * 0.45)}px 'Zurbax Sans', system-ui, sans-serif`;
-        const lw = g.measureText(label).width + bh * 0.9 + bh * 1.1;
-        g.fillStyle = '#ffc61a';
-        g.beginPath(); g.roundRect ? g.roundRect(bx, by, lw, bh, bh / 2) : g.rect(bx, by, lw, bh); g.fill();
-        g.shadowBlur = 0;
-        // Z mark in the badge
-        const zs = bh * 0.42, zx = bx + bh * 0.35, zy = by + (bh - zs) / 2;
-        g.strokeStyle = '#1a1200'; g.lineWidth = Math.max(2.5, bh * 0.11); g.lineCap = 'round'; g.lineJoin = 'round';
-        g.beginPath(); g.moveTo(zx, zy); g.lineTo(zx + zs, zy); g.lineTo(zx, zy + zs); g.lineTo(zx + zs, zy + zs); g.stroke();
-        g.fillStyle = '#1a1200'; g.textBaseline = 'middle';
-        g.fillText(label, zx + zs + bh * 0.45, by + bh / 2 + 1);
-        g.textBaseline = 'top';
+        // version: just small text under the word
+        g.shadowBlur = 8;
+        g.font = `500 11px 'Zurbax Sans', system-ui, sans-serif`;
+        g.fillStyle = '#ffd84a'; g.textBaseline = 'top';
+        g.fillText('OS 1.0 · Chill', badge.x, badge.y + 4);
         g.restore();
         g.font = font;
       }
