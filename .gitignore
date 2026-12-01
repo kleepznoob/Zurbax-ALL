@@ -1,3 +1,6 @@
 .dl/
 __pycache__/
 *.pyc
+out/
+.buildroot/
+downloads/*.iso
