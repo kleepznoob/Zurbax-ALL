@@ -1,0 +1,42 @@
+#!/bin/sh
+# Zurbax live boot: find the boot medium, mount the system image read-only
+# with a RAM overlay on top, and hand over to zinit.
+export PATH=/bin
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev
+ID=$(cat /zurbax.id)
+CMD=$(cat /proc/cmdline)
+rescue() { echo; echo "Zurbax: $1"; echo "Type 'exit' after fixing to try again."; sh; }
+
+found=""
+for i in $(seq 1 40); do
+	for dev in /dev/sr* /dev/sd* /dev/nvme*n* /dev/vd* /dev/mmcblk*; do
+		[ -b "$dev" ] || continue
+		for fs in iso9660 vfat ext4; do
+			mount -r -t "$fs" "$dev" /medium 2>/dev/null || continue
+			if [ "$(cat /medium/zurbax/zurbax.id 2>/dev/null)" = "$ID" ]; then found="$dev"; break 3; fi
+			umount /medium
+		done
+	done
+	[ "$i" = 6 ] && echo "Zurbax: waiting for the boot USB/DVD…"
+	sleep 0.5
+done
+[ -n "$found" ] || rescue "could not find the Zurbax boot medium"
+
+SFS=/medium/zurbax/root.sfs
+case " $CMD " in *" zurbax.toram "*)
+	echo "Zurbax: copying the system to RAM (you can remove the USB afterwards)…"
+	mount -t tmpfs -o size=90% tmpfs /ram && cp /medium/zurbax/root.sfs /ram/root.sfs && SFS=/ram/root.sfs ;;
+esac
+mount -t squashfs -o loop,ro "$SFS" /sfs || rescue "the system image is damaged"
+mount -t tmpfs -o mode=0755,size=70% tmpfs /rw
+mkdir -p /rw/upper /rw/work
+mount -t overlay overlay -o lowerdir=/sfs,upperdir=/rw/upper,workdir=/rw/work /new || rescue "overlay mount failed"
+mkdir -p /new/live/medium /new/live/sfs /new/live/rw
+mount --move /medium /new/live/medium
+mount --move /sfs /new/live/sfs
+mount --move /rw /new/live/rw
+umount /sys /proc
+mount --move /dev /new/dev
+exec switch_root /new /sbin/init

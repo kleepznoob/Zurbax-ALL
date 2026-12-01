@@ -1,0 +1,225 @@
+#!/bin/bash
+# zbridge - run Windows programs on Zurbax OS.
+# Every app gets its own Wine "bottle" (prefix) so apps can't break each other.
+set -euo pipefail
+
+ZB="${XDG_DATA_HOME:-$HOME/.local/share}/zbridge"
+BOTTLES="$ZB/bottles"
+APPS="$ZB/apps"
+DESK="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+PEINFO=${ZBRIDGE_PEINFO:-/usr/libexec/zurbax/zbridge-peinfo}
+export WINEDEBUG="${WINEDEBUG:--all}"
+export WINEDLLOVERRIDES="${WINEDLLOVERRIDES:-winemenubuilder.exe=d}"   # we make our own launchers
+mkdir -p "$BOTTLES" "$APPS" "$DESK"
+
+die() { echo "zbridge: $*" >&2; exit 1; }
+need_wine() { command -v wine >/dev/null 2>&1 || die "Wine is not installed"; }
+slug() { echo "$1" | tr -cs 'A-Za-z0-9._-' '-' | sed 's/^-*//; s/-*$//' | cut -c1-48; }
+json_str() { python3 -c 'import json,sys; print(json.dumps(sys.argv[1]))' "$1"; }
+notify() { command -v zurbax >/dev/null 2>&1 && zurbax notify "$1" "${2:-}" >/dev/null 2>&1 || true; }
+
+usage() {
+	cat <<'U'
+zbridge - run Windows apps on Zurbax OS
+
+  zbridge install <setup.exe|app.msi|app.exe> [--name NAME]
+                        install a program into its own bottle
+  zbridge run <NAME|file.exe> [args...]
+                        start an installed app, or any .exe in a shared bottle
+  zbridge list [--json] installed apps
+  zbridge info <file.exe> [--json]
+                        check whether a Windows program can run
+  zbridge config <NAME> Windows settings (winecfg) for an app's bottle
+  zbridge remove <NAME> [--yes]
+                        uninstall an app and delete its bottle
+  zbridge kill [NAME]   stop all Windows programs (of one app)
+  zbridge doctor        check Windows app support
+U
+}
+
+bottle_init() { # $1 = bottle dir
+	if [ ! -f "$1/system.reg" ]; then
+		echo "Preparing a new bottle (first time takes a moment)…"
+		WINEPREFIX="$1" WINEARCH=win64 wineboot --init >/dev/null 2>&1 || die "could not create bottle $1"
+	fi
+}
+
+register() { # name bottle exe(unix path)
+	local name="$1" bottle="$2" exe="$3" id
+	id=$(slug "$name")
+	python3 - "$APPS/$id.json" "$name" "$bottle" "$exe" <<'P'
+import json, sys
+p, name, bottle, exe = sys.argv[1:]
+json.dump({"name": name, "bottle": bottle, "exe": exe}, open(p, "w"), indent=1)
+P
+	cat > "$DESK/zbridge-$id.desktop" <<D
+[Desktop Entry]
+Type=Application
+Name=$name
+Comment=Windows app (Zurbax Bridge)
+Exec=zbridge run "$id"
+Icon=zbridge
+Categories=Wine;
+Keywords=windows;exe;
+D
+	echo "Added \"$name\" to your apps."
+}
+
+find_main_exe() { # bottle, hint -> newest/largest likely exe installed after marker
+	local b="$1" hint="$2"
+	find "$b/drive_c/Program Files" "$b/drive_c/Program Files (x86)" "$b/drive_c/users" \
+		-iname '*.exe' -newer "$b/.zbridge-marker" -size +50k 2>/dev/null |
+		grep -viE 'unins|uninstall|setup|update|crash|helper|redist|vcredist|dotnet' |
+		python3 -c '
+import os, sys
+hint = sys.argv[1].lower().replace(" ", "")
+c = [l.strip() for l in sys.stdin if l.strip()]
+c.sort(key=lambda p: (hint and hint[:4] in os.path.basename(p).lower().replace(" ", ""), os.path.getsize(p)), reverse=True)
+print(c[0] if c else "")' "$hint"
+}
+
+cmd_install() {
+	local file="" name=""
+	while [ $# -gt 0 ]; do
+		case "$1" in
+			--name) name="${2:-}"; shift 2 ;;
+			*) file="$1"; shift ;;
+		esac
+	done
+	[ -n "$file" ] && [ -f "$file" ] || die "file not found: ${file:-<none>}"
+	need_wine
+	file=$(realpath "$file")
+	local info verdict kind installer
+	info=$("$PEINFO" "$file" --json)
+	verdict=$(echo "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("verdict",""))')
+	kind=$(echo "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("kind",""))')
+	installer=$(echo "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("installer") or "")')
+	[ "$verdict" = "bad" ] && { "$PEINFO" "$file"; die "this program can't run on Zurbax OS"; }
+	[ -n "$name" ] || name=$(echo "$info" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("suggestedName","App"))')
+	local id b
+	id=$(slug "$name"); [ -n "$id" ] || die "bad name"
+	b="$BOTTLES/$id"
+	[ -e "$APPS/$id.json" ] && die "\"$name\" is already installed (zbridge remove $id first)"
+	mkdir -p "$b"
+	bottle_init "$b"
+	touch "$b/.zbridge-marker"
+	if [ "$kind" = "msi" ]; then
+		echo "Running the Windows installer for $name…"
+		WINEPREFIX="$b" wine msiexec /i "$file" || true
+	elif [ -n "$installer" ] || [[ "$(basename "$file" | tr A-Z a-z)" =~ setup|install ]]; then
+		echo "Running the installer for $name…"
+		WINEPREFIX="$b" wine "$file" || true
+	else
+		# Portable program: keep a copy inside the bottle.
+		mkdir -p "$b/drive_c/Apps/$id"
+		cp -f "$file" "$b/drive_c/Apps/$id/"
+		register "$name" "$b" "$b/drive_c/Apps/$id/$(basename "$file")"
+		notify "Installed $name" "Find it in your apps."
+		return
+	fi
+	WINEPREFIX="$b" wineserver -w 2>/dev/null || true
+	local exe; exe=$(find_main_exe "$b" "$name")
+	if [ -z "$exe" ]; then
+		echo "The installer finished but no program was found."
+		echo "If it was cancelled, remove the bottle with: zbridge remove $id --yes"
+		echo '{}' > "$APPS/$id.json.failed"
+		exit 1
+	fi
+	register "$name" "$b" "$exe"
+	notify "Installed $name" "Find it in your apps."
+}
+
+app_json() { local id; id=$(slug "$1"); [ -f "$APPS/$id.json" ] && echo "$APPS/$id.json"; }
+
+cmd_run() {
+	[ $# -ge 1 ] || die "usage: zbridge run <NAME|file.exe>"
+	need_wine
+	local target="$1"; shift
+	local j; j=$(app_json "$target" || true)
+	if [ -n "$j" ]; then
+		local b exe
+		b=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["bottle"])' "$j")
+		exe=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["exe"])' "$j")
+		[ -f "$exe" ] || die "the program file is missing: $exe"
+		cd "$(dirname "$exe")"
+		exec env WINEPREFIX="$b" wine "$exe" "$@"
+	fi
+	[ -f "$target" ] || die "no installed app or file called \"$target\" (see: zbridge list)"
+	local b="$BOTTLES/_shared"; mkdir -p "$b"; bottle_init "$b"
+	case "$(echo "$target" | tr A-Z a-z)" in
+		*.msi) exec env WINEPREFIX="$b" wine msiexec /i "$target" ;;
+		*.bat) exec env WINEPREFIX="$b" wine cmd /c "$target" ;;
+		*) cd "$(dirname "$target")"; exec env WINEPREFIX="$b" wine "$target" "$@" ;;
+	esac
+}
+
+cmd_list() {
+	python3 - "$APPS" "${1:-}" <<'P'
+import json, os, sys
+d, mode = sys.argv[1], sys.argv[2]
+apps = []
+for f in sorted(os.listdir(d)):
+    if not f.endswith(".json"):
+        continue
+    try:
+        a = json.load(open(os.path.join(d, f)))
+    except ValueError:
+        continue
+    size = 0
+    for root, _dirs, files in os.walk(a["bottle"]):
+        for x in files:
+            try:
+                size += os.lstat(os.path.join(root, x)).st_size
+            except OSError:
+                pass
+    apps.append({"name": a["name"], "id": f[:-5], "bottle": a["bottle"], "exe": a["exe"], "size": size})
+if mode == "--json":
+    print(json.dumps({"apps": apps}))
+elif not apps:
+    print("No Windows apps installed. Try: zbridge install setup.exe")
+else:
+    for a in apps:
+        print("%-28s %6.0f MB  %s" % (a["name"], a["size"] / 1048576, a["id"]))
+P
+}
+
+cmd_remove() {
+	[ $# -ge 1 ] || die "usage: zbridge remove <NAME> [--yes]"
+	local id; id=$(slug "$1")
+	[ -n "$id" ] && [ "$id" != "_shared" ] || die "bad name"
+	[ -e "$APPS/$id.json" ] || [ -d "$BOTTLES/$id" ] || die "no app called \"$1\""
+	if [ "${2:-}" != "--yes" ]; then
+		read -r -p "Remove $1 and delete its bottle? [y/N] " a
+		[ "$a" = y ] || [ "$a" = Y ] || { echo "Cancelled."; exit 0; }
+	fi
+	WINEPREFIX="$BOTTLES/$id" wineserver -k 2>/dev/null || true
+	rm -f "$APPS/$id.json" "$APPS/$id.json.failed" "$DESK/zbridge-$id.desktop"
+	rm -rf --one-file-system -- "${BOTTLES:?}/$id"
+	[ "${2:-}" = "--yes" ] && [ ! -t 1 ] && echo '{"ok": true}' || echo "Removed $1."
+}
+
+cmd_doctor() {
+	local ok=0
+	chk() { if eval "$2" >/dev/null 2>&1; then echo "  ✓ $1"; else echo "  ✗ $1  — $3"; ok=1; fi; }
+	echo "Zurbax Bridge check:"
+	chk "Wine installed ($(wine --version 2>/dev/null || echo none))" "command -v wine" "Wine is missing"
+	chk "64-bit Windows apps" "[ -d /usr/lib/wine/x86_64-windows ]" "x86_64 PE libraries missing"
+	chk "32-bit Windows apps (WoW64)" "[ -d /usr/lib/wine/i386-windows ]" "i386 PE libraries missing"
+	chk "Graphics (OpenGL)" "ls /usr/lib/libGL*.so* /usr/lib/libEGL*.so*" "no OpenGL driver"
+	chk "Vulkan" "ls /usr/lib/libvulkan.so*" "no Vulkan loader"
+	chk "X11 bridge (Xwayland)" "command -v Xwayland" "Xwayland missing"
+	return $ok
+}
+
+case "${1:-help}" in
+	install) shift; cmd_install "$@" ;;
+	run) shift; cmd_run "$@" ;;
+	list) shift; cmd_list "${1:-}" ;;
+	info) shift; [ $# -ge 1 ] || die "usage: zbridge info <file> [--json]"; exec "$PEINFO" "$@" ;;
+	config) shift; need_wine; id=$(slug "${1:-}"); [ -d "$BOTTLES/$id" ] || die "no app called \"${1:-}\""; exec env WINEPREFIX="$BOTTLES/$id" winecfg ;;
+	remove|uninstall) shift; cmd_remove "$@" ;;
+	kill) shift; if [ -n "${1:-}" ]; then WINEPREFIX="$BOTTLES/$(slug "$1")" wineserver -k; else for b in "$BOTTLES"/*/; do WINEPREFIX="$b" wineserver -k 2>/dev/null || true; done; fi ;;
+	doctor) cmd_doctor ;;
+	help|-h|--help) usage ;;
+	*) usage; exit 2 ;;
+esac

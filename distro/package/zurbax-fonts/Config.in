@@ -1,2 +1,5 @@
 config BR2_PACKAGE_ZURBAX_FONTS
 	bool "zurbax-fonts"
+	select BR2_PACKAGE_FONTCONFIG
+	help
+	  Google Sans Flex (SIL OFL 1.1), the Zurbax interface font.

@@ -1,0 +1,39 @@
+#!/bin/sh
+# Zurbax OS one-shot boot script, run by zinit before services start.
+export PATH=/usr/sbin:/usr/bin
+dmesg -n 3 2>/dev/null
+mount -o remount,rw / 2>/dev/null
+[ -f /etc/hostname ] && hostname -F /etc/hostname
+
+# devices + drivers
+for u in /usr/sbin/udevd /usr/lib/udev/udevd /sbin/udevd; do [ -x "$u" ] && { "$u" --daemon --resolve-names=never; break; }; done
+udevadm trigger --action=add --type=subsystems
+udevadm trigger --action=add --type=devices
+udevadm settle --timeout=20
+
+# installed systems: mount everything from fstab
+grep -qw zurbax.live /proc/cmdline || mount -a 2>/dev/null
+swapon -a 2>/dev/null
+
+# compressed RAM swap: keeps small-memory computers smooth
+if modprobe zram 2>/dev/null; then
+	mem=$(awk '/MemTotal/{print int($2/2)}' /proc/meminfo)
+	dev=$(zramctl --find --size "${mem}KiB" --algorithm zstd 2>/dev/null || zramctl --find --size "${mem}KiB" 2>/dev/null)
+	[ -n "$dev" ] && mkswap "$dev" >/dev/null 2>&1 && swapon -p 100 "$dev" 2>/dev/null
+fi
+
+# runtime dirs, machine identity
+mkdir -p /run/dbus /run/user /var/lib/dbus /var/log /var/tmp /run/zurbax
+chmod 1777 /var/tmp
+[ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null
+ln -sf /etc/machine-id /var/lib/dbus/machine-id
+ip link set lo up
+
+# entropy seed
+[ -f /var/lib/random-seed ] && cat /var/lib/random-seed > /dev/urandom
+dd if=/dev/urandom of=/var/lib/random-seed bs=512 count=1 2>/dev/null
+
+# smoother desktop under load
+echo 10 > /proc/sys/vm/swappiness 2>/dev/null
+[ -w /sys/kernel/mm/transparent_hugepage/enabled ] && echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
+exit 0

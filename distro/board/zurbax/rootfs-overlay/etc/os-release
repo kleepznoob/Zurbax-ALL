@@ -1,0 +1,9 @@
+NAME="Zurbax OS"
+ID=zurbax
+VERSION="1.0 (Chill)"
+VERSION_ID=1.0
+VERSION_CODENAME=chill
+PRETTY_NAME="Zurbax OS 1.0 (Chill)"
+ANSI_COLOR="38;5;141"
+HOME_URL="https://zurbax.com/"
+SUPPORT_URL="https://zurbax.com/"

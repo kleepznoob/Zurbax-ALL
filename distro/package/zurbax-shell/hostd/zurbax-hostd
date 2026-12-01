@@ -806,6 +806,11 @@ def control_fifo():
     while True:
         with open(path) as f:
             for line in f:
+                if line.startswith("notify\t"):
+                    parts = line.rstrip("\n").split("\t")
+                    push_event({"type": "notify", "title": parts[1][:120] if len(parts) > 1 else "",
+                                "body": parts[2][:300] if len(parts) > 2 else ""})
+                    continue
                 cmd = line.strip()
                 if cmd not in allowed:
                     continue

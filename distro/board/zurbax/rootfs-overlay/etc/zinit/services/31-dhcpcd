@@ -1,0 +1,3 @@
+#!/bin/sh
+# Addresses + DNS for wired and Wi-Fi networks (iwd only handles joining Wi-Fi).
+exec dhcpcd -B -q

@@ -1,0 +1,384 @@
+#!/usr/bin/env python3
+"""zpkg - the Zurbax OS package manager.
+
+Packages (.zpk) are zstd-compressed tar archives containing the files to install
+plus a ZPKG.json manifest ({"name", "version", "description", "depends"}).
+The installed database lives in /var/lib/zpkg/<name>/ (manifest.json + files).
+Packages that came with the system image are marked "base" and can't be removed.
+
+  zpkg list                       installed packages
+  zpkg info <name>                details of a package
+  zpkg files <name>               files owned by a package
+  zpkg owner <path>               which package owns a file
+  zpkg search <words>             search the Zurbax repository
+  zpkg install <name|file.zpk>    install from the repository or a local file
+  zpkg remove <name>              remove a package
+  zpkg update                     update Firefox and repository packages
+  zpkg check [--json]             show available updates without installing
+"""
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+DB = "/var/lib/zpkg"
+REPO = os.environ.get("ZPKG_REPO", "https://zurbax.com/repo/x86_64")
+CACHE = "/var/cache/zpkg"
+FIREFOX_DIR = "/usr/lib/firefox"
+UA = "zpkg/1.0"
+NAME_RE = re.compile(r"^[a-z0-9][a-z0-9+._-]{0,63}$")
+
+
+class Err(Exception):
+    pass
+
+
+def say(msg):
+    print(msg, flush=True)
+
+
+def need_root():
+    if os.geteuid() != 0:
+        raise Err("this needs administrator rights, try: sudo zpkg " + " ".join(sys.argv[1:]))
+
+
+def fetch(url, dest=None, timeout=60):
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        if dest is None:
+            return r.read()
+        h = hashlib.sha256()
+        with open(dest, "wb") as f:
+            while True:
+                b = r.read(1 << 16)
+                if not b:
+                    break
+                h.update(b)
+                f.write(b)
+        return h.hexdigest()
+
+
+def vkey(v):
+    return [int(x) if x.isdigit() else x for x in re.split(r"[.\-+]", str(v))]
+
+
+def newer(a, b):
+    try:
+        return vkey(a) > vkey(b)
+    except TypeError:
+        return str(a) != str(b)
+
+# ------------------------------------------------------------------ database
+
+def installed():
+    out = {}
+    if not os.path.isdir(DB):
+        return out
+    for n in sorted(os.listdir(DB)):
+        try:
+            with open(os.path.join(DB, n, "manifest.json")) as f:
+                out[n] = json.load(f)
+        except (OSError, ValueError):
+            pass
+    return out
+
+
+def files_of(name):
+    try:
+        with open(os.path.join(DB, name, "files")) as f:
+            return [l.rstrip("\n") for l in f if l.strip()]
+    except OSError:
+        return []
+
+
+def record(manifest, files):
+    d = os.path.join(DB, manifest["name"])
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "files.new"), "w") as f:
+        f.write("\n".join(sorted(files)) + "\n")
+    with open(os.path.join(d, "manifest.json.new"), "w") as f:
+        json.dump(manifest, f, indent=1)
+    os.replace(os.path.join(d, "files.new"), os.path.join(d, "files"))
+    os.replace(os.path.join(d, "manifest.json.new"), os.path.join(d, "manifest.json"))
+
+# ------------------------------------------------------------------ repository
+
+def index():
+    try:
+        return json.loads(fetch(REPO + "/index.json", timeout=20))
+    except Exception as e:  # noqa: BLE001
+        raise Err("cannot reach the Zurbax repository (%s): %s" % (REPO, e))
+
+# ------------------------------------------------------------------ install / remove
+
+def safe_members(tar, root):
+    """Skip the manifest and reject absolute paths, '..' and device files.
+    tarfile's "tar" filter (used at extract time) additionally refuses anything
+    that would land outside the staging directory, including via symlinks."""
+    for m in tar:
+        name = m.name.lstrip("./")
+        if not name or name == "ZPKG.json":
+            continue
+        if m.name.startswith("/") or ".." in m.name.split("/") or m.isdev():
+            raise Err("unsafe path in package: " + m.name)
+        yield m
+
+
+def install_file(path, base=False):
+    need_root()
+    # 1. read manifest
+    with subprocess.Popen(["zstd", "-dc", path], stdout=subprocess.PIPE) as p:
+        with tarfile.open(fileobj=p.stdout, mode="r|") as t:
+            manifest = None
+            for m in t:
+                if m.name.lstrip("./") == "ZPKG.json":
+                    manifest = json.load(t.extractfile(m))
+                    break
+    if not manifest or not NAME_RE.match(str(manifest.get("name", ""))) or "version" not in manifest:
+        raise Err("not a valid Zurbax package (missing or bad ZPKG.json)")
+    name = manifest["name"]
+    old = installed().get(name)
+    if old and old.get("base"):
+        raise Err("%s is part of the base system and is updated with the system" % name)
+    # 2. extract to a staging dir, check for conflicts with other packages
+    stage = tempfile.mkdtemp(prefix="zpkg-", dir="/var/tmp")
+    try:
+        with subprocess.Popen(["zstd", "-dc", path], stdout=subprocess.PIPE) as p:
+            with tarfile.open(fileobj=p.stdout, mode="r|") as t:
+                for m in safe_members(t, stage):
+                    t.extract(m, stage, filter="tar")
+        files = []
+        for root, dirs, fs in os.walk(stage):
+            for x in fs + [d for d in dirs if os.path.islink(os.path.join(root, d))]:
+                files.append("/" + os.path.relpath(os.path.join(root, x), stage))
+        owners = {}
+        for n in installed():
+            if n != name:
+                for f in files_of(n):
+                    owners[f] = n
+        clash = [f for f in files if f in owners]
+        if clash:
+            raise Err("file conflict: %s already belongs to %s" % (clash[0], owners[clash[0]]))
+        # 3. copy into place
+        for f in sorted(files):
+            src, dst = stage + f, f
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if os.path.islink(src):
+                if os.path.lexists(dst):
+                    os.unlink(dst)
+                os.symlink(os.readlink(src), dst)
+            else:
+                tmp = dst + ".zpkg-new"
+                shutil.copy2(src, tmp)
+                os.replace(tmp, dst)
+        # 4. drop files the old version had but the new one doesn't
+        if old:
+            for f in set(files_of(name)) - set(files):
+                if os.path.isfile(f) or os.path.islink(f):
+                    os.unlink(f)
+        manifest["base"] = base
+        record(manifest, files)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    say("Installed %s %s" % (name, manifest["version"]))
+
+
+def install(target):
+    if target.endswith(".zpk") and os.path.isfile(target):
+        return install_file(target)
+    need_root()
+    if not NAME_RE.match(target):
+        raise Err("bad package name: " + target)
+    idx = index()
+    pkg = next((p for p in idx.get("packages", []) if p["name"] == target), None)
+    if not pkg:
+        raise Err("no package called %s (try: zpkg search %s)" % (target, target))
+    for dep in pkg.get("depends", []):
+        if dep not in installed():
+            say("Installing dependency %s…" % dep)
+            install(dep)
+    os.makedirs(CACHE, exist_ok=True)
+    dest = os.path.join(CACHE, "%s-%s.zpk" % (pkg["name"], pkg["version"]))
+    say("Downloading %s %s…" % (pkg["name"], pkg["version"]))
+    digest = fetch(REPO + "/" + pkg["file"], dest, timeout=600)
+    if digest != pkg["sha256"]:
+        os.unlink(dest)
+        raise Err("download of %s is corrupted (checksum mismatch)" % pkg["name"])
+    install_file(dest)
+
+
+def remove(name):
+    need_root()
+    m = installed().get(name)
+    if not m:
+        raise Err("%s is not installed" % name)
+    if m.get("base"):
+        raise Err("%s is part of the base system and can't be removed" % name)
+    users = [n for n, x in installed().items() if name in x.get("depends", [])]
+    if users:
+        raise Err("%s is needed by: %s" % (name, ", ".join(users)))
+    for f in sorted(files_of(name), reverse=True):
+        if os.path.islink(f) or os.path.isfile(f):
+            os.unlink(f)
+    shutil.rmtree(os.path.join(DB, name))
+    say("Removed " + name)
+
+# ------------------------------------------------------------------ updates
+
+def firefox_versions():
+    cur = None
+    try:
+        out = subprocess.run([FIREFOX_DIR + "/firefox", "--version"], capture_output=True, text=True, timeout=20).stdout
+        cur = out.strip().split()[-1]
+    except (OSError, subprocess.TimeoutExpired, IndexError):
+        pass
+    latest = json.loads(fetch("https://product-details.mozilla.org/1.0/firefox_versions.json", timeout=20))["LATEST_FIREFOX_VERSION"]
+    return cur, latest
+
+
+def update_firefox(latest):
+    base = "https://ftp.mozilla.org/pub/firefox/releases/%s" % latest
+    sums = fetch(base + "/SHA256SUMS", timeout=30).decode()
+    m = re.search(r"^([0-9a-f]{64})\s+linux-x86_64/en-US/(firefox-%s\.tar\.(?:xz|bz2))$" % re.escape(latest), sums, re.M)
+    if not m:
+        raise Err("Mozilla has no Linux build listed for Firefox %s" % latest)
+    os.makedirs(CACHE, exist_ok=True)
+    dest = os.path.join(CACHE, m.group(2))
+    say("Downloading Firefox %s from mozilla.org…" % latest)
+    if fetch(base + "/linux-x86_64/en-US/" + m.group(2), dest, timeout=900) != m.group(1):
+        os.unlink(dest)
+        raise Err("Firefox download is corrupted (checksum mismatch)")
+    stage = tempfile.mkdtemp(prefix="zpkg-ff-", dir="/usr/lib")
+    try:
+        subprocess.run(["tar", "-xf", dest, "-C", stage, "--no-same-owner"], check=True)
+        new = os.path.join(stage, "firefox")
+        if os.path.isdir(FIREFOX_DIR + "/distribution"):
+            shutil.copytree(FIREFOX_DIR + "/distribution", new + "/distribution", dirs_exist_ok=True)
+        old = FIREFOX_DIR + ".old"
+        shutil.rmtree(old, ignore_errors=True)
+        os.rename(FIREFOX_DIR, old)
+        os.rename(new, FIREFOX_DIR)
+        shutil.rmtree(old, ignore_errors=True)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+        try:
+            os.unlink(dest)
+        except OSError:
+            pass
+    say("Firefox is now %s. Restart open Firefox windows to use it." % latest)
+
+
+def check():
+    ups, notes = [], []
+    try:
+        cur, latest = firefox_versions()
+        if cur and newer(latest, cur):
+            ups.append({"name": "firefox", "from": cur, "to": latest})
+    except Exception as e:  # noqa: BLE001
+        notes.append("Firefox: %s" % e)
+    try:
+        idx = index()
+        have = installed()
+        for p in idx.get("packages", []):
+            h = have.get(p["name"])
+            if h and not h.get("base") and newer(p["version"], h["version"]):
+                ups.append({"name": p["name"], "from": h["version"], "to": p["version"]})
+        sysv = idx.get("system")
+        if sysv and newer(sysv, read_version()):
+            notes.append("Zurbax OS %s is available. Download the new ISO from Zurbax ALL." % sysv)
+    except Err as e:
+        notes.append(str(e))
+    return ups, notes
+
+
+def read_version():
+    try:
+        with open("/etc/os-release") as f:
+            return re.search(r'^VERSION_ID="?([^"\n]+)', f.read(), re.M).group(1)
+    except (OSError, AttributeError):
+        return "0"
+
+
+def update():
+    need_root()
+    ups, notes = check()
+    for n in notes:
+        say("note: " + n)
+    if not ups:
+        say("Everything is up to date. ✓")
+        return
+    for u in ups:
+        say("Updating %s %s → %s" % (u["name"], u["from"], u["to"]))
+        if u["name"] == "firefox":
+            update_firefox(u["to"])
+        else:
+            install(u["name"])
+
+# ------------------------------------------------------------------ cli
+
+def main(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__.split("\n", 2)[2].strip("\n"))
+        return 0
+    cmd, args = argv[0], argv[1:]
+    js = "--json" in args
+    args = [a for a in args if a != "--json"]
+    if cmd == "list":
+        for n, m in installed().items():
+            print("%-32s %-14s %s" % (n, m.get("version", "?"), "(base)" if m.get("base") else ""))
+    elif cmd == "info" and args:
+        m = installed().get(args[0])
+        if not m:
+            raise Err("%s is not installed" % args[0])
+        print(json.dumps(m, indent=1) if js else "\n".join("%-12s %s" % (k + ":", v) for k, v in m.items()))
+    elif cmd == "files" and args:
+        print("\n".join(files_of(args[0])))
+    elif cmd == "owner" and args:
+        p = os.path.realpath(args[0])
+        hit = [n for n in installed() if p in files_of(n) or args[0] in files_of(n)]
+        print(", ".join(hit) if hit else "no package owns " + args[0])
+    elif cmd == "search":
+        q = " ".join(args).lower()
+        for p in index().get("packages", []):
+            if q in p["name"] or q in p.get("description", "").lower():
+                print("%-28s %-10s %s" % (p["name"], p["version"], p.get("description", "")))
+    elif cmd == "install" and args:
+        for a in args:
+            install(a)
+    elif cmd in ("remove", "uninstall") and args:
+        for a in args:
+            remove(a)
+    elif cmd in ("update", "upgrade"):
+        update()
+    elif cmd == "check":
+        ups, notes = check()
+        if js:
+            note = notes[0] if notes and not ups else None
+            print(json.dumps({"updates": ups, "notes": notes, "note": note}))
+        else:
+            for u in ups:
+                print("%s %s → %s" % (u["name"], u["from"], u["to"]))
+            for n in notes:
+                print("note: " + n)
+            if not ups:
+                print("Everything is up to date. ✓")
+    else:
+        print(__doc__.split("\n", 2)[2].strip("\n"))
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Err as e:
+        print("zpkg: %s" % e, file=sys.stderr)
+        sys.exit(1)
+    except KeyboardInterrupt:
+        sys.exit(130)

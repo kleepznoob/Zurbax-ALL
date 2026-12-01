@@ -1,0 +1,3 @@
+#!/bin/sh
+# Text login on Ctrl+Alt+F2 (rescue console)
+exec agetty --noclear tty2 linux

@@ -1,0 +1,98 @@
+#!/bin/bash
+# zfetch - the Zurbax OS system summary (also answers to fastfetch / neofetch).
+# Usage: zfetch [--no-logo] [--json]
+set -u
+LC_ALL=C
+
+c() { [ -t 1 ] && printf '\033[%sm' "$1"; }
+R=$(c 0); B=$(c 1); P=$(c '38;5;141'); A=$(c '38;5;111'); D=$(c '38;5;244')
+
+osr() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" /etc/os-release 2>/dev/null | head -n1; }
+human() { awk -v b="$1" 'BEGIN{split("B KiB MiB GiB TiB",u," ");i=1;while(b>=1024&&i<5){b/=1024;i++};printf (i>1?"%.1f %s":"%d %s"),b,u[i]}'; }
+
+os="$(osr PRETTY_NAME)"; [ -n "$os" ] || os="Zurbax OS"
+grep -qw zurbax.live /proc/cmdline 2>/dev/null && os="$os (live)"
+kernel="$(uname -r)"
+host="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null) $(cat /sys/class/dmi/id/product_name 2>/dev/null)"
+host="$(echo "$host" | sed 's/^ *//; s/ *$//')"; [ -n "$host" ] || host="$(uname -m) computer"
+up=$(cut -d. -f1 /proc/uptime); d=$((up/86400)); h=$((up%86400/3600)); m=$((up%3600/60))
+uptime=""; [ $d -gt 0 ] && uptime="${d}d "; [ $h -gt 0 ] && uptime="$uptime${h}h "; uptime="$uptime${m}m"
+pkgs=$(ls /var/lib/zpkg 2>/dev/null | wc -l)
+shell="$(basename "${SHELL:-bash}") ${BASH_VERSION%%(*}"
+res=""
+if command -v swaymsg >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${SWAYSOCK:-}" ]; then
+	res=$(swaymsg -t get_outputs -r 2>/dev/null | python3 -c 'import json,sys
+try:
+  o=[x for x in json.load(sys.stdin) if x.get("active")]
+  print(", ".join("%dx%d@%.0fHz"%(x["current_mode"]["width"],x["current_mode"]["height"],x["current_mode"]["refresh"]/1000) for x in o))
+except Exception: pass' 2>/dev/null)
+fi
+cpu=$(sed -n 's/^model name[[:space:]]*: //p' /proc/cpuinfo | head -n1 | sed 's/(R)//g; s/(TM)//g; s/ CPU//; s/  */ /g')
+[ -n "$cpu" ] || cpu=$(uname -m)
+cpu="$cpu ($(nproc))"
+gpu=$(lspci -mm 2>/dev/null | awk -F'"' '/VGA|3D|Display/{print $4" "$6; exit}' | sed 's/ Corporation//; s/Advanced Micro Devices, Inc. \[AMD\/ATI\]/AMD/')
+[ -n "$gpu" ] || gpu="Unknown"
+mt=$(awk '/MemTotal/{print $2*1024}' /proc/meminfo); ma=$(awk '/MemAvailable/{print $2*1024}' /proc/meminfo)
+mem="$(human $((mt-ma))) / $(human "$mt")"
+disk=$(df -B1 / 2>/dev/null | awk 'NR==2{print $3" "$2}')
+disk="$(human ${disk% *}) / $(human ${disk#* })"
+bat=""
+for b in /sys/class/power_supply/BAT*; do
+	[ -r "$b/capacity" ] && bat="$(cat "$b/capacity")% ($(cat "$b/status" 2>/dev/null))" && break
+done
+wine=""; command -v wine >/dev/null 2>&1 && wine="$(wine --version 2>/dev/null) via Bridge"
+
+if [ "${1:-}" = "--json" ]; then
+	python3 - "$os" "$kernel" "$host" "$uptime" "$pkgs" "$cpu" "$gpu" "$mem" "$disk" "$res" "$bat" <<'EOF'
+import json, sys
+k = ["os", "kernel", "host", "uptime", "packages", "cpu", "gpu", "memory", "disk", "display", "battery"]
+print(json.dumps(dict(zip(k, sys.argv[1:])), indent=2))
+EOF
+	exit 0
+fi
+
+logo=(
+"  ▄▄▄▄▄▄▄▄▄▄▄▄▄▄  "
+"  ▀▀▀▀▀▀▀▀▀▀▀█▀▀  "
+"           ▄█▀    "
+"         ▄█▀      "
+"       ▄█▀        "
+"     ▄█▀          "
+"   ▄█▀            "
+"  ▄█▄▄▄▄▄▄▄▄▄▄▄▄  "
+"  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  "
+)
+[ "${1:-}" = "--no-logo" ] && logo=()
+u="${USER:-$(id -un)}"; hn="$(cat /etc/hostname 2>/dev/null || uname -n)"
+sep=""; for ((k = 0; k < ${#u} + ${#hn} + 1; k++)); do sep="$sep─"; done
+lines=(
+"${A}${B}${u}${R}@${A}${B}${hn}${R}"
+"${D}${sep}${R}"
+)
+add() { [ -n "$2" ] && lines+=("${A}${B}$1${R}: $2"); }
+add "OS" "$os"
+add "Kernel" "$kernel"
+add "Host" "$host"
+add "Uptime" "$uptime"
+add "Packages" "$pkgs (zpkg)"
+add "Shell" "$shell"
+add "Desktop" "Zurbax Shell"
+add "Display" "$res"
+add "CPU" "$cpu"
+add "GPU" "$gpu"
+add "Memory" "$mem"
+add "Disk (/)" "$disk"
+add "Battery" "$bat"
+add "Windows apps" "$wine"
+lines+=("")
+blk=""; for n in 0 1 2 3 4 5 6 7; do blk="$blk$(c "4$n")   "; done
+lines+=("$blk$R")
+
+rows=${#lines[@]}; [ ${#logo[@]} -gt $rows ] && rows=${#logo[@]}
+echo
+for ((i = 0; i < rows; i++)); do
+	l="${logo[$i]:-}"
+	[ ${#logo[@]} -gt 0 ] && [ -z "$l" ] && l="                  "
+	printf '%s%s%s %s\n' "$P$B" "$l" "$R" "${lines[$i]:-}"
+done
+echo

@@ -651,6 +651,7 @@
         const r = await Z.host.events(after);
         for (const ev of r.events || []) {
           after = Math.max(after, ev.seq);
+          if (ev.type === 'notify') { Z.notify({ title: ev.title || 'Notification', body: ev.body || '', icon: 'bell' }); continue; }
           if (ev.type !== 'shell') continue;
           if (ev.cmd === 'lock') lock();
           else if (body.classList.contains('locked')) continue;
