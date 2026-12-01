@@ -1,0 +1,139 @@
+/* Zurbax OS shell - host bridge.
+ *
+ * On an installed / live Zurbax OS the shell page is served by zurbax-hostd,
+ * which injects <meta name="zurbax-host" content="TOKEN">. Every API call
+ * carries that token, so other web pages cannot drive the host.
+ * In a normal browser (the website preview) a simulated host is used.
+ */
+(function () {
+  'use strict';
+  const Z = window.Z;
+  const meta = document.querySelector('meta[name="zurbax-host"]');
+  const token = meta ? meta.content : null;
+
+  async function api(path, body) {
+    const res = await fetch('/api/' + path, {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: Object.assign({ 'X-Zurbax-Token': token }, body === undefined ? {} : { 'Content-Type': 'application/json' }),
+      body: body === undefined ? undefined : JSON.stringify(body),
+      cache: 'no-store',
+    });
+    let data = null;
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (!res.ok) throw new Error((data && data.error) || ('HTTP ' + res.status));
+    return data;
+  }
+
+  const real = {
+    real: true,
+    sysinfo: () => api('sysinfo'),
+    apps: () => api('apps'),
+    launch: (id, args) => api('launch', { id, args: args || [] }),
+    windows: () => api('windows'),
+    win: (action, id) => api('win', { action, id }),
+    overlay: (on) => api('overlay', { on: !!on }).catch(() => {}),
+    power: (action) => api('power', { action }),
+    volume: (v, muted) => api('volume', { value: v, muted: !!muted }),
+    brightness: (v) => api('brightness', { value: v }),
+    wifiScan: () => api('wifi/scan'),
+    wifiConnect: (ssid, pass) => api('wifi/connect', { ssid, pass }),
+    wifiPower: (on) => api('wifi/power', { on: !!on }),
+    auth: (password) => api('auth', { password }),
+    lock: (on) => api('lock', { on: !!on }).catch(() => {}),
+    fs: {
+      list: (path) => api('fs/list', { path }),
+      read: (path) => api('fs/read', { path }),
+      write: (path, text) => api('fs/write', { path, text }),
+      mkdir: (path) => api('fs/mkdir', { path }),
+      remove: (path) => api('fs/remove', { path }),
+      rename: (path, to) => api('fs/rename', { path, to }),
+      open: (path) => api('fs/open', { path }),
+      home: () => api('fs/home'),
+    },
+    bridge: {
+      list: () => api('bridge/list'),
+      info: (path) => api('bridge/info', { path }),
+      install: (path, name) => api('bridge/install', { path, name }),
+      run: (target) => api('bridge/run', { target }),
+      remove: (name) => api('bridge/remove', { name }),
+      config: (name) => api('bridge/config', { name }),
+    },
+    care: (action) => api('care', { action }),
+    events: () => api('events'),
+  };
+
+  // ------------------------------------------------------------ simulated
+  const bootTime = Date.now();
+  const simApps = [];
+  const sim = {
+    real: false,
+    async sysinfo() {
+      const ua = navigator.userAgent;
+      const mem = performance && performance.memory;
+      let gpu = 'Browser renderer';
+      try {
+        const c = document.createElement('canvas').getContext('webgl');
+        const d = c && c.getExtension('WEBGL_debug_renderer_info');
+        if (d) gpu = c.getParameter(d.UNMASKED_RENDERER_WEBGL);
+      } catch (e) { /* ignore */ }
+      let battery = null;
+      try {
+        if (navigator.getBattery) { const b = await navigator.getBattery(); battery = { percent: Math.round(b.level * 100), charging: b.charging }; }
+      } catch (e) { /* ignore */ }
+      return {
+        os: 'Zurbax OS ' + Z.version + ' (web preview)',
+        kernel: 'zurbax-web',
+        host: (navigator.platform || 'Web') + ' browser',
+        cpu: (navigator.hardwareConcurrency || '?') + '-thread CPU',
+        cores: navigator.hardwareConcurrency || 1,
+        memTotal: (navigator.deviceMemory || 4) * 1073741824,
+        memUsed: mem ? mem.usedJSHeapSize : null,
+        uptime: Math.floor((Date.now() - bootTime) / 1000),
+        gpu,
+        shell: 'zsh-z (Zurbax console)',
+        resolution: screen.width + 'x' + screen.height,
+        browser: /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chromium-based' : 'Web browser',
+        battery,
+        disk: null,
+        packages: Object.keys(Z.apps).length,
+      };
+    },
+    async apps() { return simApps; },
+    async launch(id) { throw new Error('Native apps run on the installed Zurbax OS'); },
+    async windows() { return []; },
+    async win() { return {}; },
+    async overlay() {},
+    async power(action) { return { simulated: true, action }; },
+    async volume() {}, async brightness() {},
+    async wifiScan() {
+      return { networks: [
+        { ssid: 'Home Wi-Fi', signal: 92, secure: true, connected: true },
+        { ssid: 'Cafe Guest', signal: 61, secure: false },
+        { ssid: 'Neighbour 5G', signal: 34, secure: true },
+      ] };
+    },
+    async wifiConnect(ssid) { return { ok: true, ssid }; },
+    async wifiPower() {},
+    async auth() { return { ok: true }; },
+    async lock() {},
+    fs: null, // the virtual file system (vfs.js) is used instead
+    bridge: null, // Bridge app runs analysis locally in preview mode
+    async care(action) {
+      await new Promise((r) => setTimeout(r, 900));
+      if (action === 'doctor') return { checks: [
+        { name: 'Display & animations', ok: true, detail: 'Smooth' },
+        { name: 'Internet', ok: navigator.onLine, detail: navigator.onLine ? 'Connected' : 'Offline' },
+        { name: 'Storage', ok: true, detail: 'Plenty of space' },
+        { name: 'Windows app support', ok: true, detail: 'Bridge ready (on installed OS)' },
+        { name: 'Updates', ok: true, detail: 'Up to date' },
+      ] };
+      if (action === 'clean') return { freed: 0, note: 'The web preview has no caches to clean.' };
+      if (action === 'update') return { updates: [], note: 'Updates are installed on the real Zurbax OS with zpkg.' };
+      return {};
+    },
+    async events() { return {}; },
+  };
+
+  Z.host = token ? real : sim;
+  document.documentElement.classList.toggle('host-real', !!token);
+})();

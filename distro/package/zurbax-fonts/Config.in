@@ -1,0 +1,2 @@
+config BR2_PACKAGE_ZURBAX_FONTS
+	bool "zurbax-fonts"

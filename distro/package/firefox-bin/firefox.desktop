@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Firefox
+GenericName=Web Browser
+Comment=Browse the web
+Exec=firefox %u
+Icon=firefox
+Terminal=false
+Type=Application
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;
+Categories=Network;WebBrowser;
+StartupWMClass=firefox

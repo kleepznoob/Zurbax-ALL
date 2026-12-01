@@ -1,0 +1,295 @@
+/* Zurbax OS - Settings */
+(function () {
+  'use strict';
+  const Z = window.Z;
+  const S = Z.settings;
+  const el = Z.el;
+
+  const PAGES = [
+    ['network', 'Network & internet', 'wifi'],
+    ['style', 'Wallpaper & style', 'palette'],
+    ['display', 'Display', 'display'],
+    ['sound', 'Sound', 'volume'],
+    ['motion', 'Animations', 'motion'],
+    ['notifications', 'Notifications', 'bell'],
+    ['apps', 'Apps & taskbar', 'apps'],
+    ['windows', 'Windows apps', 'windowsApp'],
+    ['storage', 'Storage', 'storage'],
+    ['access', 'Accessibility', 'access'],
+    ['system', 'System & time', 'clock'],
+    ['about', 'About Zurbax OS', 'info'],
+  ];
+
+  // ---------------------------------------------------------------- helpers
+  function switchRow(title, sub, key, onChange) {
+    const sw = el('span', { class: 'switch' + (S.get(key) ? ' on' : ''), role: 'switch', 'aria-checked': String(!!S.get(key)) });
+    const b = el('button', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), sub ? el('div', { class: 'li-sub', text: sub }) : null]), sw]);
+    b.addEventListener('click', () => {
+      const v = !S.get(key); S.set(key, v);
+      sw.classList.toggle('on', v); sw.setAttribute('aria-checked', String(v));
+      if (onChange) onChange(v);
+    });
+    return b;
+  }
+  function segRow(title, sub, key, options) {
+    const seg = el('div', { class: 'seg' });
+    options.forEach(([val, label]) => {
+      const b = el('button', { class: S.get(key) === val ? 'on' : '', text: label, onclick: () => { S.set(key, val); seg.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } });
+      seg.appendChild(b);
+    });
+    return el('div', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), sub ? el('div', { class: 'li-sub', text: sub }) : null]), seg]);
+  }
+  function sliderRow(title, icon, key, min, max, step) {
+    const r = el('input', { type: 'range', class: 'zr', min, max, step: step || 1, value: S.get(key), 'aria-label': title });
+    const fill = () => r.style.setProperty('--p', ((r.value - min) / (max - min)) * 100 + '%');
+    fill();
+    r.addEventListener('input', () => { fill(); S.set(key, +r.value); });
+    return el('div', { class: 'li' }, [el('span', { html: Z.icon(icon, 22) }), el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title })]), el('div', { style: { flex: '1.4', display: 'flex' } }, [r])]);
+  }
+  const infoRow = (title, sub, icon, onclick) => el(onclick ? 'button' : 'div', { class: 'li', onclick }, [icon ? el('span', { html: Z.icon(icon, 22) }) : null, el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), sub != null ? el('div', { class: 'li-sub', text: sub }) : null])]);
+  const list = (rows) => el('div', { class: 'list' }, rows);
+  const h3 = (t) => el('h3', { text: t });
+
+  // ------------------------------------------------------------------ pages
+  const render = {
+    network(page) {
+      page.appendChild(list([
+        switchRow('Wi-Fi', S.get('wifi') ? 'On' : 'Off', 'wifi', (v) => { Z.host.wifiPower(v); scan(); }),
+        switchRow('Airplane mode', 'Turns off all wireless radios', 'airplane'),
+      ]));
+      page.appendChild(h3('Available networks'));
+      const nets = el('div', { class: 'list' }, [infoRow('Scanning…', null, 'wifi')]);
+      page.appendChild(nets);
+      async function scan() {
+        if (!S.get('wifi') || S.get('airplane')) { nets.innerHTML = ''; nets.appendChild(infoRow('Wi-Fi is off', null, 'wifiOff')); return; }
+        try {
+          const r = await Z.host.wifiScan();
+          nets.innerHTML = '';
+          if (!r.networks.length) nets.appendChild(infoRow('No networks found', 'Wired connections are used automatically', 'network'));
+          r.networks.forEach((n) => nets.appendChild(infoRow(n.ssid, (n.connected ? 'Connected · ' : '') + (n.secure ? 'Secured' : 'Open') + ' · ' + n.signal + '%', 'wifi', () => connect(n))));
+        } catch (e) { nets.innerHTML = ''; nets.appendChild(infoRow('Could not scan', e.message, 'info')); }
+      }
+      function connect(n) {
+        if (n.connected) return;
+        const pass = n.secure ? prompt('Password for "' + n.ssid + '"') : '';
+        if (pass === null) return;
+        Z.host.wifiConnect(n.ssid, pass).then(() => { Z.notify({ title: 'Connecting to ' + n.ssid, icon: 'wifi' }); setTimeout(scan, 3000); })
+          .catch((e) => Z.notify({ title: 'Could not connect', body: e.message, icon: 'wifiOff' }));
+      }
+      scan();
+      page.appendChild(h3('Wired'));
+      page.appendChild(list([infoRow('Ethernet', 'Connects automatically when a cable is plugged in', 'network')]));
+    },
+
+    style(page) {
+      const grid = el('div', { class: 'wp-grid' });
+      Z.wallpapers.forEach((w, i) => {
+        const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : '') + (w.light ? ' light' : ''), 'aria-label': w.name, style: {
+          background: `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`,
+        } }, [el('span', { text: w.name })]);
+        t.addEventListener('click', () => { S.set('wallpaper', i); grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t)); });
+        grid.appendChild(t);
+      });
+      page.appendChild(grid);
+      page.appendChild(h3('Colours'));
+      page.appendChild(list([switchRow('Colours from wallpaper', 'Pick the system accent from the wallpaper', 'seedFromWallpaper', () => sw.style.opacity = S.get('seedFromWallpaper') ? .4 : 1)]));
+      const sw = el('div', { class: 'swatches', style: { padding: '14px 4px', opacity: S.get('seedFromWallpaper') ? .4 : 1, transition: 'opacity .3s' } });
+      [220, 265, 300, 345, 15, 40, 90, 140, 175, 195].forEach((h) => {
+        const b = el('button', { class: 'swatch' + (!S.get('seedFromWallpaper') && S.get('seedHue') === h ? ' on' : ''), 'aria-label': 'Hue ' + h, style: { background: `conic-gradient(hsl(${h} 70% 55%) 0 50%, hsl(${h + 10} 30% 75%) 0 75%, hsl(${h + 60} 45% 70%) 0)` } });
+        b.addEventListener('click', () => { S.set('seedFromWallpaper', false); S.set('seedHue', h); sw.style.opacity = 1; sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b)); });
+        sw.appendChild(b);
+      });
+      page.appendChild(sw);
+      page.appendChild(list([
+        segRow('Theme', 'Auto follows your system', 'dark', [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]),
+        segRow('Colour intensity', null, 'accentChroma', [[0.6, 'Calm'], [1, 'Normal'], [1.3, 'Vivid']]),
+        switchRow('Themed icons', 'App icons follow the accent colour', 'themedIcons'),
+        switchRow('Live wallpaper', 'Slow drifting colours. Pauses when a window is maximised', 'liveWallpaper'),
+        switchRow('Desktop shortcuts', null, 'desktopIcons'),
+      ]));
+    },
+
+    display(page) {
+      page.appendChild(list([
+        sliderRow('Brightness', 'brightness', 'brightness', 10, 100),
+        switchRow('Night Light', 'Warmer colours to help you sleep', 'nightLight'),
+        segRow('Dark theme', null, 'dark', [['light', 'Off'], ['auto', 'Auto'], ['dark', 'On']]),
+      ]));
+      page.appendChild(h3('Screen'));
+      const dpr = window.devicePixelRatio || 1;
+      page.appendChild(list([
+        infoRow('Resolution', Math.round(screen.width * dpr) + ' × ' + Math.round(screen.height * dpr), 'display'),
+        infoRow('Scale', Math.round(dpr * 100) + '%' + (Z.host.real ? ' · change with `zurbax display scale <n>`' : ''), 'display'),
+      ]));
+    },
+
+    sound(page) {
+      page.appendChild(list([
+        sliderRow('Volume', 'volume', 'volume', 0, 100),
+        switchRow('Mute', null, 'muted'),
+      ]));
+      page.appendChild(h3('Test'));
+      page.appendChild(list([infoRow('Play a test chime', 'Uses your default output', 'play', () => chime())]));
+    },
+
+    motion(page) {
+      page.appendChild(el('p', { class: 'muted', style: { margin: '0 4px 14px' }, text: 'Zurbax animates only position, scale and opacity so it stays smooth even on older computers.' }));
+      page.appendChild(list([
+        segRow('Animation speed', null, 'animSpeed', [[0, 'Off'], [0.5, 'Fast'], [1, 'Normal'], [1.5, 'Relaxed']]),
+        switchRow('Live wallpaper', null, 'liveWallpaper'),
+      ]));
+      const demo = el('div', { class: 'card', style: { marginTop: '14px', display: 'flex', alignItems: 'center', gap: '16px' } });
+      const ball = el('div', { style: { width: '48px', height: '48px', borderRadius: '50%', background: 'var(--primary)', transition: 'transform var(--d-xl) var(--ease-spring)' } });
+      let side = false;
+      demo.appendChild(el('button', { class: 'btn tonal', text: 'Try it', onclick: () => { side = !side; ball.style.transform = side ? 'translateX(220px) scale(1.2)' : 'none'; } }));
+      demo.appendChild(ball);
+      page.appendChild(demo);
+    },
+
+    notifications(page) {
+      page.appendChild(list([
+        switchRow('Do Not Disturb', 'Silences pop-ups. They still go to the notification shade', 'dnd'),
+        infoRow('Send a test notification', null, 'bell', () => Z.notify({ title: 'Hello from Zurbax', body: 'Notifications look like this.', icon: 'sparkle' })),
+      ]));
+    },
+
+    apps(page) {
+      page.appendChild(list([
+        switchRow('Auto-hide taskbar', 'Hide when a window touches it', 'dockAutohide'),
+      ]));
+      page.appendChild(h3('Pinned to the taskbar'));
+      const box = el('div', { class: 'list' });
+      const draw = () => {
+        box.innerHTML = '';
+        Z.appOrder.map((id) => Z.apps[id]).filter((a) => !a.hidden).forEach((a) => {
+          const on = S.get('pinned').includes(a.id);
+          const sw = el('span', { class: 'switch' + (on ? ' on' : '') });
+          box.appendChild(el('button', { class: 'li', onclick: () => {
+            const p = S.get('pinned'); S.set('pinned', on ? p.filter((x) => x !== a.id) : p.concat(a.id)); draw();
+          } }, [Z.appIcon(a, 36), el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: a.name }), el('div', { class: 'li-sub', text: a.native ? 'Linux app' : 'Zurbax app' })]), sw]));
+        });
+      };
+      draw();
+      page.appendChild(box);
+    },
+
+    windows(page) {
+      page.appendChild(el('div', { class: 'card' }, [
+        el('div', { class: 'row' }, [el('span', { class: 'app-icon', style: { width: '48px', height: '48px', '--ah': 200 }, html: Z.icon('windowsApp', 24) }), el('div', {}, [el('div', { style: { fontSize: '1.1rem' }, text: 'Zurbax Bridge' }), el('div', { class: 'muted', text: 'Runs Windows programs (.exe, .msi) on Zurbax OS' })])]),
+        el('p', { class: 'muted', style: { lineHeight: '1.6' }, html: 'Each Windows app gets its own private “bottle”, so apps can’t break each other. Double-click any <b>.exe</b> in Files, or use the Bridge app. From the Terminal: <span class="mono">zbridge install setup.exe</span>.' }),
+        el('button', { class: 'btn filled', html: Z.icon('bridge', 18) + 'Open Bridge', onclick: () => Z.wm.open('bridge') }),
+      ]));
+    },
+
+    async storage(page) {
+      const card = el('div', { class: 'card' }, [el('div', { class: 'muted', text: 'Measuring…' })]);
+      page.appendChild(card);
+      let used = 0, total = 0, label = '';
+      if (Z.host.real) {
+        try { const i = await Z.host.sysinfo(); if (i.disk) { used = i.disk.used; total = i.disk.total; label = 'System disk'; } } catch (e) { /* */ }
+      } else if (navigator.storage && navigator.storage.estimate) {
+        try { const e = await navigator.storage.estimate(); used = e.usage || Z.fs.usage(); total = e.quota || 0; label = 'Browser storage for the preview'; } catch (e) { /* */ }
+      }
+      card.innerHTML = '';
+      card.appendChild(el('div', { style: { fontSize: '1.6rem' }, text: Z.fmtBytes(used) + ' used' }));
+      card.appendChild(el('div', { class: 'muted', style: { margin: '4px 0 12px' }, text: total ? 'of ' + Z.fmtBytes(total) + ' · ' + label : label }));
+      card.appendChild(el('div', { class: 'meter' }, [el('i', { style: { width: (total ? Math.max(1, used / total * 100) : 2) + '%' } })]));
+      page.appendChild(list([infoRow('Free up space', 'Open Zurbax Care', 'broom', () => Z.wm.open('care'))]));
+    },
+
+    access(page) {
+      page.appendChild(list([
+        switchRow('Larger text', 'Makes all text about 12% bigger', 'largeText'),
+        switchRow('High contrast text', null, 'highContrast'),
+        segRow('Animations', 'Turn off if motion bothers you', 'animSpeed', [[0, 'Off'], [1, 'On']]),
+      ]));
+      page.appendChild(h3('Keyboard shortcuts'));
+      const keys = [['Super', 'Open apps'], ['Ctrl + Space', 'Search apps'], ['Ctrl + Alt + T', 'Terminal'], ['Super + E', 'Files'], ['Super + I', 'Settings'], ['Super + A', 'Quick settings'], ['Super + L', 'Lock'], ['Super + D', 'Show desktop'], ['Super + ↑ / ↓', 'Maximize / minimize'], ['Alt + W', 'Close window'], ['Alt + `', 'Switch windows']];
+      page.appendChild(list(keys.map(([k, d]) => infoRow(d, k))));
+    },
+
+    system(page) {
+      const name = el('input', { class: 'field', value: S.get('userName'), 'aria-label': 'Your name' });
+      name.addEventListener('change', () => S.set('userName', name.value.trim().slice(0, 40) || 'Zurbax User'));
+      page.appendChild(el('div', { class: 'card' }, [el('div', { class: 'muted', style: { marginBottom: '8px' }, text: 'Your name' }), name]));
+      page.appendChild(h3('Date & time'));
+      page.appendChild(list([
+        switchRow('Use 24-hour format', null, 'clock24'),
+        switchRow('Show seconds in the status bar', null, 'showSeconds'),
+        switchRow('Lock screen on start', null, 'lockOnStart'),
+      ]));
+      page.appendChild(h3('Reset'));
+      page.appendChild(list([infoRow('Reset all settings', 'Wallpaper, colours, taskbar and preferences', 'restart', () => {
+        if (confirm('Reset all Zurbax settings to default?')) { S.replace({ welcomed: true }); Z.notify({ title: 'Settings reset', icon: 'restart' }); }
+      })]));
+    },
+
+    async about(page) {
+      page.appendChild(el('div', { class: 'about-hero' }, [
+        el('div', { class: 'hero-mark', html: '<svg viewBox="0 0 120 120" width="56" height="56"><path d="M38 38 H82 L38 82 H82" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
+        el('div', {}, [el('div', { class: 'big', text: 'Zurbax OS' }), el('div', { text: 'Version ' + Z.version + (Z.host.real ? '' : ' · web preview') })]),
+      ]));
+      const kv = el('dl', { class: 'kv card', style: { marginTop: '12px' } });
+      page.appendChild(kv);
+      try {
+        const i = await Z.host.sysinfo();
+        const rows = [['Operating system', i.os], ['Kernel', i.kernel], ['Computer', i.host], ['Processor', i.cpu], ['Memory', i.memTotal ? Z.fmtBytes(i.memTotal) : '—'], ['Graphics', i.gpu], ['Resolution', i.resolution], ['Uptime', fmtUp(i.uptime)]];
+        if (i.disk) rows.push(['Disk', Z.fmtBytes(i.disk.used) + ' / ' + Z.fmtBytes(i.disk.total)]);
+        rows.forEach(([k, v]) => { if (v) { kv.appendChild(el('dt', { text: k })); kv.appendChild(el('dd', { text: String(v) })); } });
+      } catch (e) { kv.appendChild(el('dd', { text: 'Could not read system info: ' + e.message })); }
+      page.appendChild(el('p', { class: 'muted', style: { fontSize: '.82rem', lineHeight: '1.6', margin: '14px 4px' }, text: 'Zurbax OS is an independent system built from source on the Linux kernel. Interface font: Google Sans Flex (SIL Open Font License). Firefox is a trademark of the Mozilla Foundation. Windows is a trademark of Microsoft; Zurbax Bridge is powered by Wine.' }));
+    },
+  };
+
+  function fmtUp(s) {
+    if (s == null) return null;
+    const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+    return (d ? d + 'd ' : '') + (h ? h + 'h ' : '') + m + 'm';
+  }
+  Z.fmtUptime = fmtUp;
+
+  function chime() {
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
+      [523.25, 659.25, 783.99].forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(ac.destination);
+        const t = ac.currentTime + i * 0.12; const v = (S.get('muted') ? 0 : S.get('volume') / 100) * 0.25;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+        o.start(t); o.stop(t + 0.65);
+      });
+      setTimeout(() => ac.close(), 1200);
+    } catch (e) { /* no audio */ }
+  }
+
+  Z.registerApp({
+    id: 'settings', name: 'Settings', icon: 'settings', hue: 210, single: true, w: 900, h: 620, keywords: 'preferences wallpaper theme wifi display sound',
+    launch(win, args) {
+      const nav = el('nav', { class: 'set-nav', 'aria-label': 'Settings sections' });
+      const page = el('section', { class: 'set-page' });
+      win.body.appendChild(el('div', { class: 'settings' }, [nav, page]));
+      const search = el('input', { class: 'field', placeholder: 'Search settings', style: { height: '38px', width: '220px', borderRadius: '20px' }, 'aria-label': 'Search settings' });
+      win.tools.appendChild(search);
+      let current = null;
+      function go(id) {
+        current = id;
+        nav.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.id === id));
+        const p = PAGES.find((x) => x[0] === id);
+        page.innerHTML = '';
+        const inner = el('div', { class: 'enter' }, [el('h1', { text: p[1] })]);
+        page.appendChild(inner); page.scrollTop = 0;
+        Promise.resolve(render[id](inner)).catch((e) => inner.appendChild(el('div', { class: 'empty', text: e.message })));
+        win.setTitle('Settings · ' + p[1]);
+      }
+      PAGES.forEach(([id, label, icon]) => nav.appendChild(el('button', { 'data-id': id, html: Z.icon(icon, 22) + '<span>' + Z.esc(label) + '</span>', onclick: () => go(id) })));
+      search.addEventListener('input', () => {
+        const q = search.value.toLowerCase();
+        nav.querySelectorAll('button').forEach((b) => { b.style.display = !q || b.textContent.toLowerCase().includes(q) ? '' : 'none'; });
+        const first = Array.from(nav.querySelectorAll('button')).find((b) => b.style.display !== 'none');
+        if (q && first && first.dataset.id !== current) go(first.dataset.id);
+      });
+      go(args && args.page && render[args.page] ? args.page : 'style');
+    },
+    onArgs(win, args) { if (args.page) { const b = win.body.querySelector('.set-nav [data-id="' + args.page + '"]'); if (b) b.click(); } },
+  });
+})();

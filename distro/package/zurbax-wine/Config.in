@@ -1,0 +1,13 @@
+config BR2_PACKAGE_ZURBAX_WINE
+	bool "zurbax-wine"
+	depends on BR2_x86_64
+	depends on BR2_TOOLCHAIN_HAS_THREADS_NPTL
+	depends on !BR2_STATIC_LIBS
+	select BR2_PACKAGE_LIBXKBCOMMON if BR2_PACKAGE_WAYLAND
+	select BR2_PACKAGE_LIBXML2 if BR2_PACKAGE_WAYLAND
+	select BR2_PACKAGE_ALSA_LIB_SEQ if BR2_PACKAGE_ALSA_LIB
+	select BR2_PACKAGE_ALSA_LIB_RAWMIDI if BR2_PACKAGE_ALSA_LIB
+	help
+	  Wine built in "new WoW64" mode so 64-bit and 32-bit Windows
+	  programs run on 64-bit Zurbax OS without 32-bit Linux libraries.
+	  Requires i686/x86_64 mingw-w64 cross compilers on the build host.

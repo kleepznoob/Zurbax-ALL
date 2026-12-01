@@ -1,0 +1,11 @@
+{
+  "policies": {
+    "DisableAppUpdate": true,
+    "DontCheckDefaultBrowser": true,
+    "OverrideFirstRunPage": "",
+    "Preferences": {
+      "gfx.webrender.all": { "Value": true, "Status": "default" },
+      "widget.use-xdg-desktop-portal.file-picker": { "Value": 0, "Status": "default" }
+    }
+  }
+}
