@@ -131,8 +131,8 @@
       }
     }
     // "zurbax" made of digits: sample the word on a fine grid of digit cells.
-    const lfs = W < 700 ? 7 : 10, lcw = lfs * 0.62, llh = lfs * 1.02;
-    const wordH = Math.min(H * 0.34, W * 0.2, 300);
+    const lfs = W < 700 ? 5 : 6.5, lcw = lfs * 0.62, llh = lfs * 1.02;
+    const wordH = Math.min(H * 0.18, W * 0.11, 160);
     const LX = Math.max(24, W * 0.035), LBASE = H - Math.max(84, H * 0.1);
     let word = null, badge = null, wordMask = null;
     const lsprite = {};
