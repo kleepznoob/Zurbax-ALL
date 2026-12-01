@@ -19,6 +19,7 @@ define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
 	for f in zurbax zfetch zpkg zbridge; do \
 		$(INSTALL) -D -m 0755 $(@D)/files/$$f $(TARGET_DIR)/usr/bin/$$f || exit 1; \
 	done
+	$(INSTALL) -D -m 0644 $(@D)/files/zfetch-logo.ans $(TARGET_DIR)/usr/share/zurbax/zfetch-logo.ans
 	ln -sf zfetch $(TARGET_DIR)/usr/bin/fastfetch
 	ln -sf zfetch $(TARGET_DIR)/usr/bin/neofetch
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-install $(TARGET_DIR)/usr/sbin/zurbax-install

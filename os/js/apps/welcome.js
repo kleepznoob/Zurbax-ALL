@@ -25,7 +25,7 @@
         },
         () => {
           const grid = el('div', { class: 'wp-grid', style: { gridTemplateColumns: 'repeat(4, 1fr)' } });
-          Z.wallpapers.forEach((w, i) => { const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : ''), 'aria-label': w.name, style: { background: `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})` } }); t.onclick = () => { S.set('wallpaper', i); grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t)); }; grid.appendChild(t); });
+          Z.wallpapers.forEach((w, i) => { const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : ''), 'aria-label': w.name, style: { background: w.thumb ? `center/cover url("${w.thumb}")` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})` } }); t.onclick = () => { S.set('wallpaper', i); grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t)); }; grid.appendChild(t); });
           return [el('h1', { text: 'Pick your vibe' }), el('p', { text: 'Colours across the system follow your wallpaper.' }), grid, el('div', { class: 'row' }, [seg('dark', [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']])])];
         },
         () => [el('h1', { text: 'Handy shortcuts' }), el('p', { html: '<b>Super</b> opens your apps · <b>Ctrl + Alt + T</b> opens Terminal · <b>Super + A</b> quick settings · drag a window to the top edge to maximise, or to the sides to snap it.' }),

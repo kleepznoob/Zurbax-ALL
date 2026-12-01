@@ -14,6 +14,14 @@
     st.setProperty('--wp-a', w.bg[0]); st.setProperty('--wp-b', w.bg[1]);
     st.setProperty('--wp-1', w.blobs[0]); st.setProperty('--wp-2', w.blobs[1]); st.setProperty('--wp-3', w.blobs[2]);
     body.classList.toggle('wp-light', !!w.light);
+    body.classList.toggle('wp-photo', !!w.img);
+    const ph = $('#wallpaper .photo');
+    if (w.img) {
+      // fade the new photo in only once it has loaded (no flash of half-drawn image)
+      const im = new Image();
+      im.onload = () => { ph.style.backgroundImage = 'url("' + w.img + '")'; ph.classList.add('ready'); };
+      im.src = w.img;
+    } else { ph.classList.remove('ready'); }
     body.classList.toggle('live-wp', !!S.get('liveWallpaper'));
   }
   // Pause the live wallpaper while a window covers the screen (saves GPU/battery).
@@ -199,18 +207,34 @@
     const r = e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : { right: e.clientX, top: e.clientY };
     showMenu(r.right + 12, r.top, items);
   }
-  $('#dock-launcher').innerHTML = Z.icon('apps', 22);
+  $('#dock-launcher').innerHTML = '<svg viewBox="0 0 120 120" width="24" height="24" aria-hidden="true"><path d="M36 36 H84 L36 84 H84" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('#dock-launcher').title = 'Apps (Super)';
+  // workspace dots
+  const wsBox = $('#ws');
+  for (let n = 1; n <= 4; n++) {
+    wsBox.appendChild(Z.el('button', { role: 'tab', 'aria-label': 'Workspace ' + n, title: 'Workspace ' + n + ' (Super+' + n + ')', 'data-ws': n, onclick: () => Z.wm.setWorkspace(n) }));
+  }
+  function renderWs() {
+    const used = new Set(Z.wm.list().map((w) => w.ws));
+    wsBox.querySelectorAll('button').forEach((b) => {
+      const n = +b.dataset.ws;
+      b.classList.toggle('on', n === Z.wm.workspace);
+      b.classList.toggle('used', used.has(n));
+      b.setAttribute('aria-selected', String(n === Z.wm.workspace));
+    });
+  }
+  Z.on('wm:ws', renderWs); Z.on('wm:change', renderWs);
   $('#dock-launcher').addEventListener('click', () => showOverlay('launcher'));
 
   // Auto-hide dock: hidden while a window overlaps it; reveal at bottom edge.
   function updateDockHide() {
     if (!S.get('dockAutohide')) { body.classList.remove('dock-hidden'); return; }
-    const overlap = Z.wm.list().some((w) => !w.minimized && w.x < 80);
+    const overlap = Z.wm.list().some((w) => !w.minimized && w.x < 66);
     body.classList.toggle('dock-hidden', overlap && !dockHover);
   }
   let dockHover = false;
   window.addEventListener('pointermove', (e) => {
-    const near = e.clientX < 6 || (dockHover && e.clientX < 84);
+    const near = e.clientX < 6 || (dockHover && e.clientX < 64);
     if (near !== dockHover) { dockHover = near; updateDockHide(); }
   }, { passive: true });
 
@@ -343,6 +367,8 @@
       el('button', { class: 'btn text', text: 'Open System Monitor', onclick: () => { hideOverlay(); Z.wm.open('monitor'); } }),
     ]);
     qs.appendChild(el('div', { class: 'cc-grid' }, [left, el('div', { class: 'cc-col' }, [netCard, monCard])]));
+    // wrap everything so the panel itself never scrolls (its notch curves sit outside it)
+    const wrap = el('div', { class: 'cc-scroll' }); while (qs.firstChild) wrap.appendChild(qs.firstChild); qs.appendChild(wrap);
 
     (async () => {
       if (!S.get('wifi') || S.get('airplane')) { net.innerHTML = '<div class="muted" style="padding:8px 10px;font-size:.86rem">Wi-Fi is off</div>'; return; }
@@ -568,6 +594,7 @@
     else if (sup && k === 'arrowdown' && Z.wm.active) { e.preventDefault(); Z.wm.minimize(Z.wm.active); }
     else if (e.altKey && (k === 'w' || k === 'f4') && Z.wm.active) { e.preventDefault(); Z.wm.close(Z.wm.active); }
     else if (e.altKey && k === '`') { e.preventDefault(); Z.wm.cycle(); }
+    else if (sup && /^digit[1-4]$/i.test(e.code)) { e.preventDefault(); const n = +e.code.slice(-1); if (e.shiftKey) Z.wm.moveToWorkspace(Z.wm.active, n); else Z.wm.setWorkspace(n); }
   });
   window.addEventListener('keyup', (e) => {
     // On the real OS sway owns the Super key and tells us through hostd events.
@@ -714,7 +741,7 @@
       hostEvents();
       setInterval(pollBattery, 60000);
     }
-    renderDock(); renderDesktopIcons(); saveNotifs();
+    renderDock(); renderDesktopIcons(); saveNotifs(); renderWs();
     if (S.get('lockOnStart')) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
     setTimeout(() => {
       body.classList.remove('booting');

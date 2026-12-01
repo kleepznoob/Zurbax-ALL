@@ -85,7 +85,7 @@
       const grid = el('div', { class: 'wp-grid' });
       Z.wallpapers.forEach((w, i) => {
         const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : '') + (w.light ? ' light' : ''), 'aria-label': w.name, style: {
-          background: `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`,
+          background: w.thumb ? `center/cover url("${w.thumb}")` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`,
         } }, [el('span', { text: w.name })]);
         t.addEventListener('click', () => { S.set('wallpaper', i); grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t)); });
         grid.appendChild(t);

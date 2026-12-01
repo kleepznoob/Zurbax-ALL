@@ -98,6 +98,13 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 .term .c-ok { color: #81c995; } .term .c-err { color: #f28b82; } .term .c-dim { color: #80868b; }
 .term .c-acc { color: #8ab4ff; } .term .c-y { color: #fdd663; } .term .c-p { color: #c58af9; } .term .c-c { color: #78d9ec; }
 .term .c-b { font-weight: 700; }
+
+.term .zf { display: flex; gap: 2.2ch; align-items: center; margin: 6px 0; }
+.term .zf-logo { width: 26ch; aspect-ratio: 1; flex: none; image-rendering: pixelated; image-rendering: crisp-edges; }
+.term .zf-plain { margin: 0; font: inherit; line-height: 1.15; }
+.term .zf-info { min-width: 0; flex: 1; }
+.term .zf-info > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 700px) { .term .zf-logo { width: 14ch; } }
 .term .blk { display: inline-block; width: 22px; height: 14px; margin-right: 3px; border-radius: 3px; vertical-align: middle; }
 
 /* --------------------------------------------------------------- browser */

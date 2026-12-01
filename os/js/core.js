@@ -86,6 +86,7 @@
   /* ----------------------------------------------------------- wallpapers */
   // Original generated wallpapers: soft colour fields, no images needed.
   Z.wallpapers = [
+    { name: 'Golden Road', hue: 45, img: 'wallpapers/golden-road.jpg', thumb: 'wallpapers/golden-road-thumb.jpg', bg: ['#1b1d12', '#3a3420'], blobs: ['#c9a24a', '#6f7d3a', '#2f3a22'] },
     { name: 'Dusk Bloom', hue: 265, bg: ['#1d1a3a', '#3b2a6b'], blobs: ['#7c5cff', '#ff7ab6', '#4fc3f7'] },
     { name: 'Ocean Calm', hue: 200, bg: ['#06263a', '#0d4a6b'], blobs: ['#29b6f6', '#26a69a', '#7986cb'] },
     { name: 'Matcha', hue: 140, bg: ['#0f2a1d', '#1e4d33'], blobs: ['#66bb6a', '#c5e1a5', '#26a69a'] },

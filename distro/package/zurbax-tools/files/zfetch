@@ -62,6 +62,11 @@ logo=(
 "  ▄█▄▄▄▄▄▄▄▄▄▄▄▄  "
 "  ▀▀▀▀▀▀▀▀▀▀▀▀▀▀  "
 )
+# Detailed full-colour logo for truecolor terminals (foot, most modern ones).
+if [ -t 1 ] && [ -r /usr/share/zurbax/zfetch-logo.ans ] && [ "${TERM:-}" != linux ]; then
+	mapfile -t logo < /usr/share/zurbax/zfetch-logo.ans
+	blank="                              "
+fi
 [ "${1:-}" = "--no-logo" ] && logo=()
 u="${USER:-$(id -un)}"; hn="$(cat /etc/hostname 2>/dev/null || uname -n)"
 sep=""; for ((k = 0; k < ${#u} + ${#hn} + 1; k++)); do sep="$sep─"; done
@@ -88,11 +93,14 @@ lines+=("")
 blk=""; for n in 0 1 2 3 4 5 6 7; do blk="$blk$(c "4$n")   "; done
 lines+=("$blk$R")
 
-rows=${#lines[@]}; [ ${#logo[@]} -gt $rows ] && rows=${#logo[@]}
+blank="${blank:-                  }"
+pad=0; [ ${#logo[@]} -gt ${#lines[@]} ] && pad=$(( (${#logo[@]} - ${#lines[@]}) / 2 ))
+rows=$(( ${#lines[@]} + pad )); [ ${#logo[@]} -gt $rows ] && rows=${#logo[@]}
 echo
 for ((i = 0; i < rows; i++)); do
 	l="${logo[$i]:-}"
-	[ ${#logo[@]} -gt 0 ] && [ -z "$l" ] && l="                  "
-	printf '%s%s%s %s\n' "$P$B" "$l" "$R" "${lines[$i]:-}"
+	[ ${#logo[@]} -gt 0 ] && [ -z "$l" ] && l="$blank"
+	j=$((i - pad)); info=""; [ $j -ge 0 ] && info="${lines[$j]:-}"
+	printf '%s%s%s   %s\n' "$P$B" "$l" "$R" "$info"
 done
 echo

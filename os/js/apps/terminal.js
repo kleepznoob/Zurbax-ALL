@@ -64,11 +64,26 @@
           '',
           ['#8ab4ff', '#c58af9', '#f28b82', '#fdd663', '#81c995', '#78d9ec', '#e8eaed', '#5f6368'].map((c) => `<span class="blk" style="background:${c}"></span>`).join(''),
         ].filter((r) => !(Array.isArray(r) && !r[1])).map((r) => Array.isArray(r) ? `<span class="${ac}">${r[0]}</span>: ${Z.esc(r[1])}` : r);
-        const rows = Math.max(LOGO.length, info.length);
-        for (let k = 0; k < rows; k++) {
-          const logo = LOGO[k] || ' '.repeat(LOGO[0].length);
-          print(`<span class="c-p c-b">${Z.esc(logo)}</span>  ${info[k] || ''}`);
+        // Detailed full-colour logo drawn pixel-perfect on a canvas, info beside it.
+        const cells = Z.LOGO_CELLS || [];
+        const block = el('div', { class: 'line zf' });
+        if (cells.length) {
+          const cv = el('canvas', { class: 'zf-logo', width: cells[0].length, height: cells.length * 2, 'aria-label': 'Zurbax logo' });
+          const g = cv.getContext('2d');
+          cells.forEach((row, r) => row.forEach(([ch, fg, bg], c) => {
+            const top = ch === '▀' ? fg : (ch === '▄' ? bg : '') || '';
+            const bot = ch === '▄' ? fg : (ch === '▀' ? bg : '');
+            if (top) { g.fillStyle = top; g.fillRect(c, r * 2, 1, 1); }
+            if (bot) { g.fillStyle = bot; g.fillRect(c, r * 2 + 1, 1, 1); }
+          }));
+          block.appendChild(cv);
+        } else {
+          block.appendChild(el('pre', { class: 'c-p c-b zf-plain', text: LOGO.join('\n') }));
         }
+        const col = el('div', { class: 'zf-info' });
+        info.forEach((l) => { const d = el('div'); d.innerHTML = l || '&nbsp;'; col.appendChild(d); });
+        block.appendChild(col);
+        box.insertBefore(block, inLine);
       }
 
       const HELP = [

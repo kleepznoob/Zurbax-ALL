@@ -11,14 +11,15 @@
   const wins = [];
   let zTop = 10;
   let seq = 0;
-  const TOP = 8;       // screen gap (no top bar)
-  const BAR = 78;      // left bar width + gaps
+  const GAP = 10;      // Hyprland-style outer gap
+  const BAR = 58;      // attached left bar
+  let ws = 1;          // current workspace
   const MIN_W = 300, MIN_H = 200;
 
   function area() {
     const W = window.innerWidth, H = window.innerHeight;
-    const left = Z.settings.get('dockAutohide') ? 8 : BAR;
-    return { x: left, y: TOP, w: W - left - 8, h: H - TOP - 8 };
+    const left = (Z.settings.get('dockAutohide') ? 0 : BAR) + GAP;
+    return { x: left, y: GAP, w: W - left - GAP, h: H - GAP * 2 };
   }
 
   function dockTarget(appId) {
@@ -36,7 +37,7 @@
 
   function cascade(w, h) {
     const a = area();
-    const n = wins.filter((x) => !x.minimized).length % 6;
+    const n = wins.filter((x) => !x.minimized && x.ws === ws).length % 6;
     const x = Math.round(a.x + (a.w - w) / 2 + (n - 2.5) * 28);
     const y = Math.round(a.y + Math.max(0, (a.h - h) / 2 - 20) + (n - 2.5) * 22);
     return { x: Z.clamp(x, a.x, a.x + a.w - w), y: Z.clamp(y, a.y, Math.max(a.y, a.y + a.h - h)) };
@@ -51,6 +52,7 @@
 
   function focus(win) {
     if (!win) return;
+    if (win.ws !== ws) setWorkspace(win.ws);
     wins.forEach((w) => w.el.classList.toggle('active', w === win));
     zTop += 2;
     win.el.style.zIndex = zTop;
@@ -60,7 +62,7 @@
   }
 
   function topVisible() {
-    return wins.filter((w) => !w.minimized).sort((a, b) => b.lastFocus - a.lastFocus)[0] || null;
+    return wins.filter((w) => !w.minimized && w.ws === ws).sort((a, b) => b.lastFocus - a.lastFocus)[0] || null;
   }
 
   function open(appId, args) {
@@ -81,7 +83,7 @@
     const a = area();
     const w = Math.min(app.w || 720, a.w), h = Math.min(app.h || 500, a.h);
     const pos = cascade(w, h);
-    const win = { id: ++seq, app, x: pos.x, y: pos.y, w, h, minimized: false, maximized: false, snapped: null, lastFocus: 0, closers: [] };
+    const win = { id: ++seq, ws, app, x: pos.x, y: pos.y, w, h, minimized: false, maximized: false, snapped: null, lastFocus: 0, closers: [] };
 
     const titleEl = Z.el('div', { class: 'win-title', text: app.name });
     const btn = (icon, label, fn) => Z.el('button', { class: 'win-btn ' + icon, 'aria-label': label, title: label, html: Z.icon(icon, 18), onclick: (e) => { e.stopPropagation(); fn(); } });
@@ -229,7 +231,7 @@
           place(win);
         }
       }
-      nx = ox + dx; ny = Math.max(TOP - 4, oy + dy);
+      nx = ox + dx; ny = Math.max(GAP - 4, oy + dy);
       const W = window.innerWidth;
       snap = e.clientY <= 6 ? 'max' : e.clientX <= 4 ? 'left' : e.clientX >= W - 5 ? 'right' : null;
       if (!raf) raf = requestAnimationFrame(() => {
@@ -251,7 +253,7 @@
       } else if (moved) {
         // keep at least 80px of title bar reachable
         const W = window.innerWidth, H = window.innerHeight;
-        const cx = Z.clamp(win.x, 80 - win.w, W - 80), cy = Z.clamp(win.y, TOP - 4, H - 60);
+        const cx = Z.clamp(win.x, 80 - win.w, W - 80), cy = Z.clamp(win.y, GAP - 4, H - 60);
         if (cx !== win.x || cy !== win.y) morph(win, { x: cx, y: cy });
       }
       snap = null;
@@ -283,7 +285,7 @@
           if (d.includes('e')) w = Math.max(MIN_W, s.gw + dx);
           if (d.includes('s')) hh = Math.max(MIN_H, s.gh + dy);
           if (d.includes('w')) { w = Math.max(MIN_W, s.gw - dx); x = s.gx + s.gw - w; }
-          if (d.includes('n')) { hh = Math.max(MIN_H, s.gh - dy); y = Math.max(TOP - 4, s.gy + s.gh - hh); hh = s.gy + s.gh - y; }
+          if (d.includes('n')) { hh = Math.max(MIN_H, s.gh - dy); y = Math.max(GAP - 4, s.gy + s.gh - hh); hh = s.gy + s.gh - y; }
           Object.assign(win, { x, y, w, h: hh }); place(win);
         };
         const mv = (ev) => { last = ev; if (!raf) raf = requestAnimationFrame(apply); };
@@ -316,13 +318,43 @@
     }, 120);
   });
 
+  // Workspaces: windows of the old workspace slide out, the new ones slide in.
+  function setWorkspace(n) {
+    if (n === ws || n < 1 || n > 9) return;
+    const dir = n > ws ? 1 : -1;
+    wins.forEach((w) => {
+      if (w.minimized) return;
+      if (w.ws === ws) {
+        animate(w.surface, [{ transform: 'none', opacity: 1 }, { transform: `translateY(${-dir * 60}px) scale(.96)`, opacity: 0 }], 260, 'cubic-bezier(.3,0,.8,.15)')
+          .then(() => { if (w.ws !== ws) w.el.classList.add('ws-off'); });
+      } else if (w.ws === n) {
+        w.el.classList.remove('ws-off');
+        animate(w.surface, [{ transform: `translateY(${dir * 60}px) scale(.96)`, opacity: 0 }, { transform: 'none', opacity: 1 }], 380, 'cubic-bezier(.05,.9,.1,1.05)');
+      }
+    });
+    ws = n;
+    Z.wm.active = null;
+    const t = topVisible(); if (t) focus(t); else { wins.forEach((w) => w.el.classList.remove('active')); Z.emit('wm:change'); }
+    Z.emit('wm:ws', ws);
+  }
+  function moveToWorkspace(win, n) {
+    if (!win || n === win.ws) return;
+    win.ws = n;
+    if (n !== ws) {
+      animate(win.surface, [{ transform: 'none', opacity: 1 }, { transform: 'scale(.9)', opacity: 0 }], 220).then(() => win.el.classList.add('ws-off'));
+      Z.wm.active = null; focus(topVisible());
+    }
+    Z.emit('wm:ws', ws); Z.emit('wm:change');
+  }
+
   Z.wm = {
+    setWorkspace, moveToWorkspace, get workspace() { return ws; },
     open, close, minimize, restore, focus, toggleMax, active: null,
     list: () => wins.slice(),
     byApp: (id) => wins.filter((w) => w.app.id === id),
-    minimizeAll() { wins.forEach((w) => minimize(w)); },
+    minimizeAll() { wins.filter((w) => w.ws === ws).forEach((w) => minimize(w)); },
     cycle() {
-      const vis = wins.slice().sort((a, b) => b.lastFocus - a.lastFocus);
+      const vis = wins.filter((w) => w.ws === ws).sort((a, b) => b.lastFocus - a.lastFocus);
       if (vis.length < 2) return;
       const next = vis[1]; if (next.minimized) restore(next); else focus(next);
     },

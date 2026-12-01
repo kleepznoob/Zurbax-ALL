@@ -26,7 +26,7 @@
   </div>
 
   <!-- Wallpaper (drawn by JS, transform-only animation) -->
-  <div id="wallpaper"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+  <div id="wallpaper"><div class="photo"></div><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
 
   <!-- Desktop -->
   <main id="desktop" aria-label="Desktop">
@@ -38,6 +38,7 @@
   <!-- Left bar (taskbar) -->
   <nav id="dock" aria-label="Taskbar">
     <button class="dock-launcher" id="dock-launcher" aria-label="All apps"></button>
+    <div class="ws" id="ws" role="tablist" aria-label="Workspaces"></div>
     <div class="dock-sep"></div>
     <div id="dock-apps"></div>
     <div class="dock-fill"></div>
@@ -45,6 +46,9 @@
     <button class="bar-clock" id="dock-clock" aria-label="Notifications"><span class="h">--</span><span class="m">--</span><span class="d"></span></button>
     <button class="bar-btn" id="dock-power" aria-label="Power"></button>
   </nav>
+
+  <div class="screen-corner tr" aria-hidden="true"></div>
+  <div class="screen-corner br" aria-hidden="true"></div>
 
   <!-- Edge "bumps": hover to reveal, click to open -->
   <div class="hot hot-top" data-bump="bump-top"></div>
@@ -95,6 +99,7 @@
   <script src="js/wm.js"></script>
   <script src="js/apps/settings.js"></script>
   <script src="js/apps/files.js"></script>
+  <script src="js/zlogo.js"></script>
   <script src="js/apps/terminal.js"></script>
   <script src="js/apps/firefox.js"></script>
   <script src="js/apps/bridge.js"></script>
