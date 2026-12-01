@@ -131,9 +131,9 @@
       }
     }
     // "zurbax" made of digits: sample the word on a fine grid of digit cells.
-    const lfs = W < 700 ? 5 : 6.5, lcw = lfs * 0.62, llh = lfs * 1.02;
-    const wordH = Math.min(H * 0.18, W * 0.11, 160);
-    const LX = Math.max(24, W * 0.035), LBASE = H - Math.max(84, H * 0.1);
+    const lfs = 3.6, lcw = lfs * 0.62, llh = lfs * 1.02;
+    const wordH = Math.min(H * 0.075, W * 0.08, 64);
+    const LX = 28, LBASE = H - 40;
     let word = null, badge = null, wordMask = null;
     const lsprite = {};
     ['0', '1'].forEach((d) => ['#fffbe0', '#ffe14d', '#ffc61a'].forEach((c, i) => {
@@ -181,7 +181,7 @@
       // soft solid glow of the word behind its digits
       if (formed > 0.3) {
         g.save(); g.globalAlpha = Math.min(0.32, (formed - 0.3) * 0.6);
-        g.shadowColor = 'rgba(255, 196, 36, .9)'; g.shadowBlur = 40;
+        g.shadowColor = 'rgba(255, 196, 36, .9)'; g.shadowBlur = 16;
         g.drawImage(wordMask, 0, 0, W, H); g.globalCompositeOperation = 'source-atop';
         g.restore();
       }
@@ -191,7 +191,7 @@
         g.globalAlpha = a;
         g.shadowColor = 'rgba(255, 196, 36, .55)'; g.shadowBlur = 28;
         // version badge: Z mark + "OS 1.0 · CHILL"
-        const bx = badge.x, by = badge.y + 18, bh = Math.max(34, wordH * 0.2);
+        const bx = badge.x, by = badge.y + 6, bh = Math.max(18, wordH * 0.34);
         const label = 'OS 1.0  ·  CHILL';
         g.font = `600 ${Math.round(bh * 0.45)}px 'Zurbax Sans', system-ui, sans-serif`;
         const lw = g.measureText(label).width + bh * 0.9 + bh * 1.1;
