@@ -19,15 +19,15 @@ system is compiled from source with Buildroot, with its own init system, desktop
 - Left taskbar (Hyprland-style); hover the **top middle** for the control center, the
   **bottom-right corner** for apps, the **right edge** for Claude in Firefox
 - **Firefox** (official Mozilla build) preinstalled, updated by `zpkg update`
-- **Zurbax Bridge** runs Windows apps: Wine 11 in WoW64 mode (32- and 64-bit apps), one bottle per app
+- **Bridge** checks Windows programs (.exe/.msi). Running them needs Wine, which is not included in this version (`distro/package/zurbax-wine` can be re-enabled in the defconfig)
 - Commands: `zfetch` (custom fastfetch), `zurbax` (doctor, clean, wifi, brightness…), `zpkg`
-  (package manager), `zbridge` (Windows apps), `zctl` (services/power), `zurbax-install`
+  (package manager), `zctl` (services/power), `zurbax-install`
 - Apps: Settings, Files, Terminal, Firefox, Bridge, Zurbax Care, System Monitor, Notes, Clock, Calculator
 
 ### Build the ISO
 
-Needs an x86_64 Linux build machine with the usual Buildroot host tools plus `mingw-w64`
-(for Wine's Windows-side code). The first build takes several hours.
+Needs an x86_64 Linux build machine with the usual Buildroot host tools. The first build takes
+several hours.
 
 ```bash
 distro/build.sh
@@ -59,4 +59,4 @@ Static files, no build step. Serve the repo root with any web server. Put the IS
 ## Licences
 
 Zurbax code: MIT. Interface font Google Sans Flex: SIL Open Font License 1.1. Firefox is a
-trademark of the Mozilla Foundation; Windows is a trademark of Microsoft. Bridge is powered by Wine (LGPL).
+trademark of the Mozilla Foundation.

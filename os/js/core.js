@@ -56,7 +56,7 @@
     largeText: false,
     highContrast: false,
     themedIcons: true,
-    pinned: ['files', 'firefox', 'terminal', 'settings', 'bridge'],
+    pinned: ['files', 'firefox', 'terminal', 'settings', 'care'],
     desktopIcons: true,
     userName: 'Zurbax User',
     welcomed: false,

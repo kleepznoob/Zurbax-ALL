@@ -1,4 +1,4 @@
-/* Zurbax OS - Bridge: run Windows apps.
+/* Zurbax OS - Bridge: check Windows apps (running them needs Wine, not included in this version).
  * Real OS: talks to `zbridge` (Wine with one bottle per app) through hostd.
  * Preview: inspects .exe/.msi files locally (PE header analysis) and
  * explains how they will run on the installed system.
@@ -70,12 +70,12 @@
     launch(win, args) {
       const pad = el('div', { class: 'app-pad' });
       win.body.appendChild(pad);
-      pad.appendChild(el('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: '1.55' }, html: 'Bridge runs Windows programs on Zurbax OS. Each app lives in its own <b>bottle</b>, a private mini‑Windows, so apps stay separate and are easy to remove.' }));
+      pad.appendChild(el('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: '1.55' }, text: 'Bridge checks a Windows program and tells you what it is and whether it could run. Running Windows programs needs Wine, which is not included in this version of Zurbax OS.' }));
       const fileIn = el('input', { type: 'file', accept: '.exe,.msi,.dll', style: { display: 'none' } });
       const drop = el('div', { class: 'drop' }, [
         el('span', { class: 'app-icon', style: { width: '64px', height: '64px', '--ah': 200 }, html: Z.icon('upload', 30) }),
         el('div', { style: { fontSize: '1.1rem' }, text: 'Drop a Windows program here' }),
-        el('div', { class: 'muted', text: '.exe or .msi. Check if it runs, then install it' }),
+        el('div', { class: 'muted', text: '.exe or .msi' }),
         el('div', { class: 'row' }, [el('button', { class: 'btn filled', text: 'Choose file', onclick: () => fileIn.click() }), Z.host.real ? el('button', { class: 'btn tonal', text: 'Browse home folder', onclick: () => Z.wm.open('files', { path: undefined }) }) : null]),
         fileIn,
       ]);
@@ -87,7 +87,7 @@
         const buf = await file.slice(0, Math.min(file.size, 4 * 1048576)).arrayBuffer();
         const r = analyze(buf, file.name); r.size = file.size;
         result.innerHTML = '';
-        result.appendChild(reportCard(r, Z.host.real ? null : [el('span', { class: 'muted', style: { fontSize: '.88rem' }, text: 'Install Zurbax OS to run it. Download the ISO from Zurbax ALL.' })]));
+        result.appendChild(reportCard(r, null));
         if (Z.host.real) result.appendChild(el('p', { class: 'muted', text: 'To install a file from your computer, save it to your home folder and open it from Files.' }));
       }
       async function handlePath(path) {

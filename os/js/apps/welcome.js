@@ -16,7 +16,7 @@
       const seg = (key, opts) => { const s = el('div', { class: 'seg' }); opts.forEach(([v, l]) => { const b = el('button', { class: S.get(key) === v ? 'on' : '', text: l, onclick: () => { S.set(key, v); s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } }); s.appendChild(b); }); return s; };
       const steps = [
         () => [el('div', { class: 'hero-mark', html: '<svg viewBox="0 0 120 120" width="56" height="56"><path d="M38 38 H82 L38 82 H82" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
-          el('h1', { text: 'Welcome to Zurbax' }), el('p', { text: 'A calm, smooth operating system. It runs your Linux apps, Firefox and even Windows programs. Let’s make it yours. It takes 20 seconds.' })],
+          el('h1', { text: 'Welcome to Zurbax' }), el('p', { text: 'A calm, smooth operating system. Firefox and helpful apps are built in. Let’s make it yours. It takes 20 seconds.' })],
         () => {
           const name = el('input', { class: 'field', value: S.get('userName') === 'Zurbax User' ? '' : S.get('userName'), placeholder: 'Your first name', style: { maxWidth: '320px' }, 'aria-label': 'Your name' });
           name.addEventListener('input', () => S.set('userName', name.value.trim().slice(0, 40) || 'Zurbax User'));
@@ -29,7 +29,7 @@
           return [el('h1', { text: 'Pick your vibe' }), el('p', { text: 'Colours across the system follow your wallpaper.' }), grid, el('div', { class: 'row' }, [seg('dark', [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']])])];
         },
         () => [el('h1', { text: 'Handy shortcuts' }), el('p', { html: '<b>Super</b> opens your apps · <b>Ctrl + Alt + T</b> opens Terminal · <b>Super + A</b> quick settings · drag a window to the top edge to maximise, or to the sides to snap it.' }),
-          el('p', { html: 'Try <span class="mono">zfetch</span> in the Terminal, and double-click any <b>.exe</b> to run it with Bridge.' })],
+          el('p', { html: 'Try <span class="mono">zfetch</span> in the Terminal.' })],
         () => [el('div', { class: 'hero-mark', html: Z.icon('check', 48) }), el('h1', { text: 'You’re all set' }), el('p', { text: Z.host.real ? 'Enjoy Zurbax OS. You can install it to your disk any time with “Install Zurbax”.' : 'This is the web preview. Download the ISO from Zurbax ALL to install the real thing.' })],
       ];
       let i = 0; const nodes = [];

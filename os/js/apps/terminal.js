@@ -92,7 +92,7 @@
         ['echo <text> [> file]', 'print or write text'], ['mkdir / touch / rm / mv', 'manage files'],
         ['open <app|file>', 'open an app or file'], ['apps', 'list apps'],
         ['zurbax <cmd>', 'system helper: info, theme, wallpaper, update, doctor, clean'],
-        ['zbridge <cmd>', 'Windows apps: list, install, run, info'], ['zpkg <cmd>', 'package manager: search, install, remove, list'],
+        ['zbridge info <file>', 'check a Windows program'], ['zpkg <cmd>', 'package manager: search, install, remove, list'],
         ['theme dark|light|auto', 'switch theme'], ['wallpaper [n]', 'change wallpaper'],
         ['calc <expr>', 'calculate'], ['notify <text>', 'send a notification'],
         ['date, uptime, whoami, uname, hostname', 'the classics'], ['history, clear', 'terminal helpers'], ['lock, reboot, shutdown', 'power'],
@@ -170,9 +170,9 @@
         },
         zbridge(a) {
           const sub = a[0] || 'help';
-          if (sub === 'list') { out('No Windows apps installed in this preview. On Zurbax OS: zbridge install setup.exe', 'c-dim'); return; }
+          if (sub === 'list') { out('Running Windows programs needs Wine, which is not included in this version.', 'c-dim'); return; }
           if (['install', 'run', 'info'].includes(sub)) { out('zbridge ' + sub + ': opening the Bridge app…', 'c-dim'); Z.wm.open('bridge', a[1] ? { path: resolve(a[1]) } : {}); return; }
-          print('<span class="c-acc c-b">zbridge</span> — run Windows apps on Zurbax OS\n  install <setup.exe> [--name N]   install a program into its own bottle\n  run <app|file.exe>              start a program\n  list                            installed Windows apps\n  info <file.exe>                 inspect a Windows program\n  remove <app>                    uninstall an app and its bottle\n  config <app>                    Windows settings for a bottle');
+          print('<span class="c-acc c-b">zbridge</span> — check Windows programs\n  info <file.exe>   what the program is and whether it could run\n  (running Windows programs needs Wine, which is not included in this version)');
         },
         zpkg(a) {
           const sub = a[0] || 'help';

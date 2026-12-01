@@ -175,8 +175,8 @@
 
     windows(page) {
       page.appendChild(el('div', { class: 'card' }, [
-        el('div', { class: 'row' }, [el('span', { class: 'app-icon', style: { width: '48px', height: '48px', '--ah': 200 }, html: Z.icon('windowsApp', 24) }), el('div', {}, [el('div', { style: { fontSize: '1.1rem' }, text: 'Zurbax Bridge' }), el('div', { class: 'muted', text: 'Runs Windows programs (.exe, .msi) on Zurbax OS' })])]),
-        el('p', { class: 'muted', style: { lineHeight: '1.6' }, html: 'Each Windows app gets its own private “bottle”, so apps can’t break each other. Double-click any <b>.exe</b> in Files, or use the Bridge app. From the Terminal: <span class="mono">zbridge install setup.exe</span>.' }),
+        el('div', { class: 'row' }, [el('span', { class: 'app-icon', style: { width: '48px', height: '48px', '--ah': 200 }, html: Z.icon('windowsApp', 24) }), el('div', {}, [el('div', { style: { fontSize: '1.1rem' }, text: 'Zurbax Bridge' }), el('div', { class: 'muted', text: 'Checks Windows programs (.exe, .msi)' })])]),
+        el('p', { class: 'muted', style: { lineHeight: '1.6' }, text: 'Running Windows programs needs Wine, which is not included in this version of Zurbax OS. Bridge can still check an .exe or .msi and tell you whether it would run.' }),
         el('button', { class: 'btn filled', html: Z.icon('bridge', 18) + 'Open Bridge', onclick: () => Z.wm.open('bridge') }),
       ]));
     },
@@ -237,7 +237,7 @@
         if (i.disk) rows.push(['Disk', Z.fmtBytes(i.disk.used) + ' / ' + Z.fmtBytes(i.disk.total)]);
         rows.forEach(([k, v]) => { if (v) { kv.appendChild(el('dt', { text: k })); kv.appendChild(el('dd', { text: String(v) })); } });
       } catch (e) { kv.appendChild(el('dd', { text: 'Could not read system info: ' + e.message })); }
-      page.appendChild(el('p', { class: 'muted', style: { fontSize: '.82rem', lineHeight: '1.6', margin: '14px 4px' }, text: 'Zurbax OS is an independent system built from source on the Linux kernel. Interface font: Google Sans Flex (SIL Open Font License). Firefox is a trademark of the Mozilla Foundation. Windows is a trademark of Microsoft; Zurbax Bridge is powered by Wine.' }));
+      page.appendChild(el('p', { class: 'muted', style: { fontSize: '.82rem', lineHeight: '1.6', margin: '14px 4px' }, text: 'Zurbax OS is an independent system built from source on the Linux kernel. Interface font: Google Sans Flex (SIL Open Font License). Firefox is a trademark of the Mozilla Foundation. Windows is a trademark of Microsoft.' }));
     },
   };
 

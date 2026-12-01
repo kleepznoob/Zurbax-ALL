@@ -7,7 +7,7 @@ BR_COMMIT=c3c7eb8018facfcade345aea71c6ad7ebb85745e   # tested Buildroot revision
 BR="${BUILDROOT_DIR:-$ROOT/.buildroot}"
 OUT="${ZURBAX_OUT:-$ROOT/out}"
 
-for t in x86_64-w64-mingw32-gcc i686-w64-mingw32-gcc make gcc g++ rsync bc cpio unzip file wget python3; do
+for t in make gcc g++ rsync bc cpio unzip file wget python3; do
 	command -v "$t" >/dev/null || { echo "missing build tool: $t"; exit 1; }
 done
 if [ ! -d "$BR/.git" ]; then

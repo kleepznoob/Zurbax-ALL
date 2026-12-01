@@ -492,7 +492,7 @@
   function renderDesktopIcons() {
     const box = $('#desktop-icons'); box.innerHTML = '';
     if (!S.get('desktopIcons')) return;
-    ['files', 'firefox', 'bridge', 'care'].concat(Z.host.real && Z.apps.installer ? ['installer'] : []).filter((id) => Z.apps[id]).forEach((id) => {
+    ['files', 'firefox', 'care', 'monitor'].concat(Z.host.real && Z.apps.installer ? ['installer'] : []).filter((id) => Z.apps[id]).forEach((id) => {
       const a = Z.apps[id];
       box.appendChild(Z.el('button', { class: 'desk-icon', ondblclick: () => Z.wm.open(id), onkeydown: (e) => { if (e.key === 'Enter') Z.wm.open(id); } }, [Z.appIcon(a, 48), Z.el('span', { text: a.name })]));
     });
