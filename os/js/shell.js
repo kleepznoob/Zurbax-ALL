@@ -25,8 +25,12 @@
   /* ============================================================ clock */
   function tick() {
     const d = new Date();
-    $('#sb-time').textContent = Z.fmtTime(d, S.get('showSeconds'));
-    $('#sb-date').textContent = Z.fmtDate(d);
+    const bc = $('#dock-clock');
+    const bh = S.get('clock24') ? String(d.getHours()).padStart(2, '0') : String(d.getHours() % 12 || 12).padStart(2, '0');
+    bc.querySelector('.h').textContent = bh;
+    bc.querySelector('.m').textContent = String(d.getMinutes()).padStart(2, '0');
+    bc.querySelector('.d').textContent = d.toLocaleDateString(undefined, { weekday: 'short' });
+    bc.title = Z.fmtTime(d, true) + ' · ' + d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
     const h24 = S.get('clock24');
     const hh = h24 ? String(d.getHours()).padStart(2, '0') : String(d.getHours() % 12 || 12).padStart(2, '0');
     const mm = String(d.getMinutes()).padStart(2, '0');
@@ -52,12 +56,12 @@
   function renderStatus() {
     const wifi = S.get('airplane') || !S.get('wifi') ? 'wifiOff' : 'wifi';
     let h = '';
-    if (S.get('dnd')) h += Z.icon('dnd', 17);
-    if (S.get('airplane')) h += Z.icon('plane', 17);
-    h += Z.icon(wifi, 17);
-    h += Z.icon(S.get('muted') || S.get('volume') === 0 ? 'mute' : 'volume', 17);
-    if (battery) h += Z.icon('battery', 19) + `<span class="batt-pct">${battery.percent}%</span>`;
-    $('#sb-status').innerHTML = h;
+    if (S.get('dnd')) h += Z.icon('dnd', 18);
+    if (S.get('airplane')) h += Z.icon('plane', 18);
+    h += Z.icon(wifi, 18);
+    h += Z.icon(S.get('muted') || S.get('volume') === 0 ? 'mute' : 'volume', 18);
+    if (battery) h += Z.icon('battery', 18) + `<span class="pct">${battery.percent}</span>`;
+    $('#dock-status').innerHTML = h;
   }
   async function pollBattery() {
     try {
@@ -86,8 +90,9 @@
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     scrim.classList.toggle('soft', name !== 'launcher');
     scrim.classList.add('show');
-    $('#sb-status').classList.toggle('open', name === 'qs');
-    $('#sb-clock').classList.toggle('open', name === 'notifs');
+    $('#dock-status').classList.toggle('open', name === 'qs');
+    $('#dock-clock').classList.toggle('open', name === 'notifs');
+    hideBumps();
     Z.host.overlay(true);
     if (name === 'launcher') {
       const inp = $('#launcher-search'); inp.value = '';
@@ -97,7 +102,8 @@
   function hideOverlay(quiet) {
     if (!openOverlay) return;
     ['#launcher', '#qs', '#notifs'].forEach((s) => { const e = $(s); e.classList.remove('open'); e.setAttribute('aria-hidden', 'true'); });
-    $('#sb-status').classList.remove('open'); $('#sb-clock').classList.remove('open');
+    $('#dock-status').classList.remove('open'); $('#dock-clock').classList.remove('open');
+    stopCC();
     scrim.classList.remove('show');
     openOverlay = null;
     if (!quiet) Z.host.overlay(false);
@@ -190,7 +196,8 @@
       { icon: isPinned ? 'close' : 'check', label: isPinned ? 'Unpin from taskbar' : 'Pin to taskbar', fn: () => S.set('pinned', isPinned ? pinned.filter((x) => x !== id) : pinned.concat(id)) },
     ];
     if (Z.wm.byApp(id).length) items.push('-', { icon: 'close', label: 'Close all', fn: () => Z.wm.byApp(id).forEach((w) => Z.wm.close(w)) });
-    showMenu(e.clientX, e.clientY - 10, items, true);
+    const r = e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : { right: e.clientX, top: e.clientY };
+    showMenu(r.right + 12, r.top, items);
   }
   $('#dock-launcher').innerHTML = Z.icon('apps', 22);
   $('#dock-launcher').addEventListener('click', () => showOverlay('launcher'));
@@ -198,24 +205,20 @@
   // Auto-hide dock: hidden while a window overlaps it; reveal at bottom edge.
   function updateDockHide() {
     if (!S.get('dockAutohide')) { body.classList.remove('dock-hidden'); return; }
-    const H = window.innerHeight;
-    const overlap = Z.wm.list().some((w) => !w.minimized && w.y + w.h > H - 90);
+    const overlap = Z.wm.list().some((w) => !w.minimized && w.x < 80);
     body.classList.toggle('dock-hidden', overlap && !dockHover);
   }
   let dockHover = false;
   window.addEventListener('pointermove', (e) => {
-    const near = e.clientY > window.innerHeight - 8 || (dockHover && e.clientY > window.innerHeight - 96);
+    const near = e.clientX < 6 || (dockHover && e.clientX < 84);
     if (near !== dockHover) { dockHover = near; updateDockHide(); }
   }, { passive: true });
 
   /* ============================================================ launcher */
   let selIndex = 0, results = [];
   function safeMath(q) {
-    if (!/^[\d\s+\-*/().,%^]+$/.test(q) || !/[\d]/.test(q) || !/[+\-*/%^]/.test(q)) return null;
-    try {
-      const v = Function('"use strict";return (' + q.replace(/\^/g, '**').replace(/,/g, '.') + ')')();
-      return typeof v === 'number' && isFinite(v) ? +v.toPrecision(12) : null;
-    } catch (e) { return null; }
+    if (!/^[\d\s+\-*/().,%^√π]+$/.test(q) || !/[\d]/.test(q) || !/[+\-*/%^√]/.test(q)) return null;
+    try { return Z.calc(q.replace(/,/g, '.')); } catch (e) { return null; }
   }
   const settingsLinks = [
     ['Wallpaper & style', 'style', 'palette'], ['Display', 'display', 'display'], ['Network & internet', 'network', 'wifi'],
@@ -278,14 +281,18 @@
   });
 
   /* ============================================================ quick settings */
+  let ccTimer = 0, ccRaf = 0;
+  function stopCC() { clearInterval(ccTimer); cancelAnimationFrame(ccRaf); ccTimer = 0; ccRaf = 0; }
   function renderQS() {
+    stopCC();
     const qs = $('#qs');
     const d = new Date();
+    const el = Z.el;
     const tile = (key, icon, label, sub, onFn, isOn, custom) => {
       const on = isOn != null ? isOn : !!S.get(key);
-      const b = Z.el('button', { class: 'tile' + (on ? ' on' : ''), 'aria-pressed': String(on) }, [
-        Z.el('span', { html: Z.icon(icon, 22) }),
-        Z.el('span', {}, [Z.el('div', { class: 't-label', text: label }), Z.el('div', { class: 't-sub', text: typeof sub === 'function' ? sub(on) : sub })]),
+      const b = el('button', { class: 'tile' + (on ? ' on' : ''), 'aria-pressed': String(on) }, [
+        el('span', { html: Z.icon(icon, 22) }),
+        el('span', {}, [el('div', { class: 't-label', text: label }), el('div', { class: 't-sub', text: typeof sub === 'function' ? sub(on) : sub })]),
       ]);
       b.addEventListener('click', () => {
         if (custom) custom(); else { S.set(key, !S.get(key)); if (onFn) onFn(S.get(key)); }
@@ -293,37 +300,98 @@
       });
       return b;
     };
+    const slider = (icon, key, set) => {
+      const r = el('input', { type: 'range', class: 'zr', min: key === 'brightness' ? 10 : 0, max: 100, value: S.get(key), 'aria-label': key });
+      const fill = () => r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min)) * 100 + '%');
+      fill();
+      r.addEventListener('input', () => { fill(); set(+r.value); });
+      return el('div', { class: 'slider-row' }, [el('span', { html: Z.icon(icon, 20) }), r]);
+    };
     qs.innerHTML = '';
-    qs.appendChild(Z.el('div', { class: 'qs-head' }, [
-      Z.el('div', {}, [Z.el('div', { class: 'big', text: Z.fmtTime(d) }), Z.el('div', { class: 'muted', text: d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) })]),
-      Z.el('div', { class: 'row' }, [
-        Z.el('button', { class: 'icon-btn filled', title: 'Settings', 'aria-label': 'Settings', html: Z.icon('settings', 20), onclick: () => { hideOverlay(); Z.wm.open('settings'); } }),
-        Z.el('button', { class: 'icon-btn filled', title: 'Lock', 'aria-label': 'Lock', html: Z.icon('lock', 20), onclick: () => { hideOverlay(); lock(); } }),
-        Z.el('button', { class: 'icon-btn filled', title: 'Power', 'aria-label': 'Power', html: Z.icon('power', 20), onclick: () => { hideOverlay(); showPower(); } }),
+    qs.appendChild(el('div', { class: 'qs-head' }, [
+      el('div', {}, [el('div', { class: 'big', text: Z.fmtTime(d) }), el('div', { class: 'muted', text: d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) })]),
+      el('div', { class: 'row' }, [
+        el('button', { class: 'icon-btn filled', title: 'Settings', 'aria-label': 'Settings', html: Z.icon('settings', 20), onclick: () => { hideOverlay(); Z.wm.open('settings'); } }),
+        el('button', { class: 'icon-btn filled', title: 'Lock', 'aria-label': 'Lock', html: Z.icon('lock', 20), onclick: () => { hideOverlay(); lock(); } }),
+        el('button', { class: 'icon-btn filled', title: 'Power', 'aria-label': 'Power', html: Z.icon('power', 20), onclick: () => { hideOverlay(); showPower(); } }),
       ]),
     ]));
-    const tiles = Z.el('div', { class: 'tiles' });
-    tiles.appendChild(tile('wifi', 'wifi', 'Internet', (on) => on ? (Z.host.real ? 'Wi-Fi on' : 'Connected') : 'Off', (on) => Z.host.wifiPower(on)));
+
+    // left column: toggles + sliders
+    const tiles = el('div', { class: 'tiles' });
+    tiles.appendChild(tile('wifi', 'wifi', 'Wi-Fi', (on) => on ? 'On' : 'Off', (on) => Z.host.wifiPower(on)));
     tiles.appendChild(tile('bluetooth', 'bluetooth', 'Bluetooth', (on) => on ? 'On' : 'Off'));
     tiles.appendChild(tile(null, Z.isDark() ? 'moon' : 'sun', 'Dark theme', Z.isDark() ? 'On' : 'Off', null, Z.isDark(), () => S.set('dark', Z.isDark() ? 'light' : 'dark')));
     tiles.appendChild(tile('dnd', 'dnd', 'Do Not Disturb', (on) => on ? 'On' : 'Off'));
     tiles.appendChild(tile('nightLight', 'night', 'Night Light', (on) => on ? 'Warm' : 'Off'));
-    tiles.appendChild(tile('airplane', 'plane', 'Airplane mode', (on) => on ? 'On' : 'Off'));
-    qs.appendChild(tiles);
-    const slider = (icon, key, set) => {
-      const r = Z.el('input', { type: 'range', class: 'zr', min: key === 'brightness' ? 10 : 0, max: 100, value: S.get(key), 'aria-label': key });
-      const fill = () => r.style.setProperty('--p', ((r.value - r.min) / (r.max - r.min)) * 100 + '%');
-      fill();
-      r.addEventListener('input', () => { fill(); set(+r.value); });
-      return Z.el('div', { class: 'slider-row' }, [Z.el('span', { html: Z.icon(icon, 20) }), r]);
+    tiles.appendChild(tile('airplane', 'plane', 'Airplane', (on) => on ? 'On' : 'Off'));
+    const left = el('div', { class: 'cc-col' }, [tiles,
+      slider('brightness', 'brightness', (v) => S.set('brightness', v)),
+      slider(S.get('muted') ? 'mute' : 'volume', 'volume', (v) => { S.set('volume', v); S.set('muted', false); })]);
+
+    // right column: network + system monitor
+    const net = el('div', { class: 'cc-net' }, [el('div', { class: 'muted', style: { padding: '8px 10px', fontSize: '.86rem' }, text: 'Scanning…' })]);
+    const netCard = el('div', { class: 'cc-card' }, [el('h4', { html: Z.icon('wifi', 16) + 'Network' }), net,
+      el('button', { class: 'btn text', style: { marginTop: '6px' }, text: 'Network settings', onclick: () => { hideOverlay(); Z.wm.open('settings', { page: 'network' }); } })]);
+    const stat = (label) => { const m = el('i', { style: { width: '0%' } }); const v = el('b', { text: '…' }); return { row: el('div', { class: 'cc-stat' }, [el('span', { class: 'muted', text: label }), el('div', { class: 'meter' }, [m]), v]), m, v }; };
+    const cpu = stat('CPU'), mem = stat('Memory'), dsk = stat('Disk');
+    const fpsLabel = el('b', { text: '…', style: { fontWeight: 600 } });
+    const canvas = el('canvas');
+    const monCard = el('div', { class: 'cc-card' }, [
+      el('h4', { html: Z.icon('pulse', 16) + 'System monitor' }), cpu.row, mem.row, dsk.row,
+      el('div', { class: 'cc-stat' }, [el('span', { class: 'muted', text: 'Smoothness' }), el('span'), fpsLabel]), canvas,
+      el('button', { class: 'btn text', text: 'Open System Monitor', onclick: () => { hideOverlay(); Z.wm.open('monitor'); } }),
+    ]);
+    qs.appendChild(el('div', { class: 'cc-grid' }, [left, el('div', { class: 'cc-col' }, [netCard, monCard])]));
+
+    (async () => {
+      if (!S.get('wifi') || S.get('airplane')) { net.innerHTML = '<div class="muted" style="padding:8px 10px;font-size:.86rem">Wi-Fi is off</div>'; return; }
+      try {
+        const r = await Z.host.wifiScan();
+        net.innerHTML = '';
+        if (!r.networks.length) net.appendChild(el('div', { class: 'muted', style: { padding: '8px 10px' }, text: 'No networks found' }));
+        r.networks.slice(0, 8).forEach((n) => net.appendChild(el('button', { class: n.connected ? 'on' : '', onclick: () => {
+          if (n.connected) return;
+          const pass = n.secure ? prompt('Password for "' + n.ssid + '"') : '';
+          if (pass === null) return;
+          Z.host.wifiConnect(n.ssid, pass).then(() => Z.notify({ title: 'Connecting to ' + n.ssid, icon: 'wifi' }), (e) => Z.notify({ title: 'Could not connect', body: e.message, icon: 'wifiOff' }));
+        } }, [el('span', { html: Z.icon('wifi', 18) }), el('span', { text: n.ssid }), el('small', { text: (n.connected ? 'Connected · ' : '') + n.signal + '%' })])));
+      } catch (e) { net.innerHTML = ''; net.appendChild(el('div', { class: 'muted', style: { padding: '8px 10px' }, text: e.message })); }
+    })();
+
+    const setStat = (st, pct, text) => { st.m.style.width = Z.clamp(pct, 0, 100) + '%'; st.v.textContent = text; };
+    const poll = async () => {
+      try {
+        const i = await Z.host.sysinfo();
+        if (i.cpuPercent != null) setStat(cpu, i.cpuPercent, Math.round(i.cpuPercent) + '%'); else setStat(cpu, 0, (i.cores || '?') + ' thr');
+        if (i.memUsed != null && i.memTotal) setStat(mem, i.memUsed / i.memTotal * 100, Z.fmtBytes(i.memUsed)); else setStat(mem, 0, Z.fmtBytes(i.memTotal));
+        if (i.disk) setStat(dsk, i.disk.used / i.disk.total * 100, Math.round(i.disk.used / i.disk.total * 100) + '%'); else setStat(dsk, 1, Z.fmtBytes(Z.fs.usage ? Z.fs.usage() : 0));
+      } catch (e) { /* ignore */ }
     };
-    qs.appendChild(slider('brightness', 'brightness', (v) => S.set('brightness', v)));
-    qs.appendChild(slider(S.get('muted') ? 'mute' : 'volume', 'volume', (v) => { S.set('volume', v); S.set('muted', false); }));
+    poll(); ccTimer = setInterval(poll, 1500);
+    const fps = []; let frames = 0, last = performance.now();
+    const loop = (t) => {
+      frames++;
+      if (t - last >= 500) {
+        const f = Math.round(frames * 1000 / (t - last)); frames = 0; last = t;
+        fps.push(f); if (fps.length > 40) fps.shift(); fpsLabel.textContent = f + ' fps';
+        const dpr = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
+        if (w) {
+          if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
+          const c = canvas.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+          const col = getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
+          c.beginPath(); fps.forEach((v, i) => { const x = i * w / 39, y = h - Math.min(v, 75) / 75 * (h - 4) - 2; i ? c.lineTo(x, y) : c.moveTo(x, y); });
+          c.strokeStyle = col; c.lineWidth = 2.5; c.lineJoin = 'round'; c.stroke();
+        }
+      }
+      ccRaf = requestAnimationFrame(loop);
+    };
+    ccRaf = requestAnimationFrame(loop);
   }
 
   /* ============================================================ notifications */
   const notifs = Z.store.get('notifs', []).map((n) => Object.assign(n, { time: new Date(n.time) }));
-  function saveNotifs() { Z.store.set('notifs', notifs.slice(0, 40)); }
+  function saveNotifs() { Z.store.set('notifs', notifs.slice(0, 40)); $('#dock-clock').classList.toggle('has-notifs', notifs.length > 0); }
   function notifEl(n, onDismiss) {
     const app = Z.apps[n.appId] || { icon: n.icon || 'bell', hue: 220 };
     const el = Z.el('div', { class: 'notif' }, [
@@ -502,11 +570,69 @@
     else if (e.altKey && k === '`') { e.preventDefault(); Z.wm.cycle(); }
   });
   window.addEventListener('keyup', (e) => {
-    if ((e.key === 'Meta' || e.key === 'OS') && metaAlone && !body.classList.contains('locked')) showOverlay('launcher');
+    // On the real OS sway owns the Super key and tells us through hostd events.
+    if (!Z.host.real && (e.key === 'Meta' || e.key === 'OS') && metaAlone && !body.classList.contains('locked')) showOverlay('launcher');
     metaAlone = false;
   });
-  $('#sb-status').addEventListener('click', () => showOverlay('qs'));
-  $('#sb-clock').addEventListener('click', () => showOverlay('notifs'));
+  // The shell page lives inside Firefox on the real OS: never let browser
+  // shortcuts close, reload or navigate it. Ctrl+W closes the Zurbax window instead.
+  window.addEventListener('keydown', (e) => {
+    if (!Z.host.real) return;
+    const k = e.key.toLowerCase();
+    if ((e.ctrlKey && ['w', 'q', 'n', 't', 'r', 'l', 'p', 's', 'o', 'u', 'h', 'j', 'b', 'd', 'k', 'g', 'f', 'tab', '+', '-', '=', '0'].includes(k) && !e.target.closest('input, textarea')) || k === 'f5' || k === 'f11' || k === 'f12' || (e.altKey && (k === 'arrowleft' || k === 'arrowright' || k === 'home'))) {
+      e.preventDefault();
+      if (e.ctrlKey && k === 'w' && Z.wm.active) Z.wm.close(Z.wm.active);
+    }
+  }, true);
+  window.addEventListener('beforeunload', (e) => { if (Z.host.real) { e.preventDefault(); e.returnValue = ''; } });
+  $('#dock-status').addEventListener('click', () => showOverlay('qs'));
+  $('#dock-clock').addEventListener('click', () => showOverlay('notifs'));
+  $('#dock-power').innerHTML = Z.icon('power', 20);
+  $('#dock-power').addEventListener('click', () => showPower());
+
+  /* ============================================================ edge bumps */
+  const bumps = {
+    'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
+    'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
+    'bump-right': { label: Z.icon('sparkle', 16) + '<span>Claude</span>', open: () => toggleSide() },
+  };
+  const bumpTimers = {};
+  function showBump(id) { clearTimeout(bumpTimers[id]); $('#' + id).classList.add('show'); }
+  function hideBump(id, now) { clearTimeout(bumpTimers[id]); bumpTimers[id] = setTimeout(() => $('#' + id).classList.remove('show'), now ? 0 : 450); }
+  function hideBumps() { Object.keys(bumps).forEach((id) => hideBump(id, true)); }
+  Object.keys(bumps).forEach((id) => {
+    const b = $('#' + id);
+    b.querySelector('.bump-in').innerHTML = bumps[id].label;
+    const hot = document.querySelector('.hot[data-bump="' + id + '"]');
+    hot.addEventListener('pointerenter', () => showBump(id));
+    hot.addEventListener('pointerleave', () => hideBump(id));
+    b.addEventListener('pointerenter', () => showBump(id));
+    b.addEventListener('pointerleave', () => hideBump(id));
+    b.addEventListener('click', () => { hideBump(id, true); bumps[id].open(); });
+  });
+
+  /* ============================================================ Claude side panel */
+  function toggleSide() {
+    if (Z.host.real) { Z.host.claude().catch((e) => Z.notify({ title: 'Could not open Claude', body: e.message })); return; }
+    const side = $('#side');
+    const open = !side.classList.contains('open');
+    if (open && !side.firstChild) {
+      side.appendChild(Z.el('div', { class: 'side-head' }, [
+        Z.el('span', { class: 'app-icon', style: { width: '28px', height: '28px', '--ah': 25 }, html: Z.icon('globe', 16) }),
+        Z.el('span', { class: 't', text: 'Firefox · Claude' }),
+        Z.el('button', { class: 'icon-btn', title: 'Close', 'aria-label': 'Close', html: Z.icon('close', 20), onclick: () => toggleSide() }),
+      ]));
+      side.appendChild(Z.el('div', { class: 'side-body' }, [
+        Z.el('div', { class: 'claude-mark', html: Z.icon('sparkle', 44) }),
+        Z.el('div', { style: { fontSize: '1.4rem' }, text: 'Claude' }),
+        Z.el('div', { class: 'muted', style: { maxWidth: '320px', lineHeight: '1.55' }, text: 'On Zurbax OS this edge opens a real Firefox window with Claude, docked right here. In the web preview, claude.ai can’t be embedded, so it opens in a new tab.' }),
+        Z.el('button', { class: 'btn filled', html: Z.icon('upload', 18) + 'Open claude.ai', onclick: () => window.open('https://claude.ai/', '_blank', 'noopener') }),
+      ]));
+    }
+    side.classList.toggle('open', open);
+    side.setAttribute('aria-hidden', String(!open));
+  }
+  Z.toggleSide = toggleSide;
 
   /* ============================================================ native windows (real OS) */
   async function pollWindows() {
@@ -515,9 +641,25 @@
       const r = await Z.host.windows();
       nativeWins.length = 0; (r.windows || []).forEach((w) => nativeWins.push(w));
       renderDock();
-      const f = nativeWins.find((w) => w.focused);
-      $('#sb-active').textContent = f ? (f.title || '') : (Z.wm.active ? Z.wm.active.titleEl.textContent : '');
     } catch (e) { /* host restarting */ }
+  }
+  // Long-poll hostd for commands coming from global keyboard shortcuts.
+  async function hostEvents() {
+    let after = 0;
+    for (;;) {
+      try {
+        const r = await Z.host.events(after);
+        for (const ev of r.events || []) {
+          after = Math.max(after, ev.seq);
+          if (ev.type !== 'shell') continue;
+          if (ev.cmd === 'lock') lock();
+          else if (body.classList.contains('locked')) continue;
+          else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs') showOverlay(ev.cmd);
+          else if (ev.cmd === 'power') showPower();
+          else if (ev.cmd === 'files' || ev.cmd === 'settings') Z.wm.open(ev.cmd);
+        }
+      } catch (e) { await new Promise((res) => setTimeout(res, 2000)); }
+    }
   }
   async function loadNativeApps() {
     if (!Z.host.real) return;
@@ -551,7 +693,6 @@
   });
   Z.on('wm:change', () => {
     renderDock(); updateLiveWp(); updateDockHide();
-    if (!nativeWins.some((w) => w.focused)) $('#sb-active').textContent = Z.wm.active ? Z.wm.active.titleEl.textContent : '';
   });
   document.addEventListener('visibilitychange', updateLiveWp);
 
@@ -566,9 +707,10 @@
       try { const i = await Z.host.sysinfo(); needPass = !!i.lockNeedsPassword; } catch (e) { /* */ }
       await loadNativeApps();
       pollWindows(); setInterval(pollWindows, 1200);
+      hostEvents();
       setInterval(pollBattery, 60000);
     }
-    renderDock(); renderDesktopIcons();
+    renderDock(); renderDesktopIcons(); saveNotifs();
     if (S.get('lockOnStart')) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
     setTimeout(() => {
       body.classList.remove('booting');

@@ -1,2 +1,7 @@
 config BR2_PACKAGE_ZURBAX_SHELL
 	bool "zurbax-shell"
+	depends on BR2_PACKAGE_FIREFOX_BIN
+	depends on BR2_PACKAGE_ZURBAX_SWAY
+	select BR2_PACKAGE_PYTHON3
+	help
+	  The Zurbax desktop shell, its session and zurbax-hostd.

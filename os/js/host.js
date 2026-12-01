@@ -59,7 +59,8 @@
       config: (name) => api('bridge/config', { name }),
     },
     care: (action) => api('care', { action }),
-    events: () => api('events'),
+    claude: () => api('claude', {}),
+    events: (after) => api('events?after=' + (after | 0)),
   };
 
   // ------------------------------------------------------------ simulated
@@ -131,6 +132,7 @@
       if (action === 'update') return { updates: [], note: 'Updates are installed on the real Zurbax OS with zpkg.' };
       return {};
     },
+    async claude() {},
     async events() { return {}; },
   };
 

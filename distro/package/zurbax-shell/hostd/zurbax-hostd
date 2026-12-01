@@ -1,0 +1,848 @@
+#!/usr/bin/env python3
+"""zurbax-hostd - connects the Zurbax shell (a web page) to the real system.
+
+Security model
+  * Listens on 127.0.0.1 only.
+  * A random token is created at start, written to $XDG_RUNTIME_DIR/zurbax/token
+    (mode 0600) and injected into the shell page. Every /api call must send it
+    in X-Zurbax-Token. Other web pages can't read it (same-origin policy).
+  * The Host header must be 127.0.0.1:<port> (blocks DNS rebinding) and any
+    Origin header must be our own origin.
+  * Only a fixed set of actions exists. Writing file operations are confined to
+    the user's home directory. No endpoint runs arbitrary shell commands.
+"""
+import errno
+import hmac
+import http.server
+import json
+import os
+import re
+import secrets
+import shlex
+import shutil
+import socketserver
+import subprocess
+import threading
+import time
+import urllib.parse
+
+PORT = int(os.environ.get("ZURBAX_PORT", "7777"))
+SHELL_DIR = os.environ.get("ZURBAX_SHELL_DIR", "/usr/share/zurbax/shell")
+HOME = os.path.realpath(os.path.expanduser("~"))
+RUNTIME = os.environ.get("XDG_RUNTIME_DIR", "/tmp")
+TOKEN = secrets.token_urlsafe(32)
+ORIGIN = "http://127.0.0.1:%d" % PORT
+ICON_ROOTS = ["/usr/share/icons", "/usr/share/pixmaps", os.path.join(HOME, ".local/share/icons")]
+APP_DIRS = ["/usr/share/applications", os.path.join(HOME, ".local/share/applications")]
+MAX_READ = 2 * 1024 * 1024
+MAX_BODY = 4 * 1024 * 1024
+SHELL_APP_ID = "zurbax-shell"
+
+# ------------------------------------------------------------------ helpers
+
+class ApiError(Exception):
+    def __init__(self, msg, code=400):
+        super().__init__(msg)
+        self.code = code
+
+
+def run(cmd, timeout=10, input_=None):
+    """Run a fixed command (list form, never a shell). Returns stdout."""
+    try:
+        p = subprocess.run(cmd, input=input_, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError:
+        raise ApiError("%s is not installed" % cmd[0], 500)
+    except subprocess.TimeoutExpired:
+        raise ApiError("%s timed out" % cmd[0], 504)
+    if p.returncode != 0:
+        raise ApiError((p.stderr or p.stdout or "%s failed" % cmd[0]).strip()[:400], 500)
+    return p.stdout
+
+
+def spawn(cmd, cwd=None):
+    """Start a program detached from hostd."""
+    try:
+        subprocess.Popen(cmd, cwd=cwd or HOME, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL, start_new_session=True)
+    except FileNotFoundError:
+        raise ApiError("%s is not installed" % cmd[0], 500)
+
+
+def read_file(path, default=""):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return default
+
+
+def in_home(path, must_exist=True):
+    """Resolve a user-supplied path and make sure it stays inside $HOME."""
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise ApiError("bad path")
+    p = os.path.realpath(os.path.join(HOME, os.path.expanduser(path)))
+    if p != HOME and not p.startswith(HOME + os.sep):
+        raise ApiError("Only files in your home folder can be changed", 403)
+    if must_exist and not os.path.lexists(p):
+        raise ApiError("No such file: " + p, 404)
+    return p
+
+
+def any_path(path):
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise ApiError("bad path")
+    return os.path.realpath(os.path.join(HOME, os.path.expanduser(path)))
+
+
+def is_live():
+    return "zurbax.live" in read_file("/proc/cmdline")
+
+# ------------------------------------------------------------------ events
+
+_events = []
+_ev_cond = threading.Condition()
+_ev_seq = 0
+
+
+def push_event(ev):
+    global _ev_seq
+    with _ev_cond:
+        _ev_seq += 1
+        ev["seq"] = _ev_seq
+        _events.append(ev)
+        del _events[:-50]
+        _ev_cond.notify_all()
+
+
+def wait_events(after, timeout=25):
+    with _ev_cond:
+        end = time.time() + timeout
+        while True:
+            new = [e for e in _events if e["seq"] > after]
+            if new:
+                return new
+            left = end - time.time()
+            if left <= 0:
+                return []
+            _ev_cond.wait(left)
+
+# ------------------------------------------------------------------ sysinfo
+
+_cpu_prev = None
+
+
+def cpu_percent():
+    global _cpu_prev
+    try:
+        vals = [int(x) for x in read_file("/proc/stat").splitlines()[0].split()[1:]]
+    except (ValueError, IndexError):
+        return None
+    idle, total = vals[3] + vals[4], sum(vals)
+    prev, _cpu_prev = _cpu_prev, (idle, total)
+    if not prev or total == prev[1]:
+        return None
+    return round(100.0 * (1 - (idle - prev[0]) / (total - prev[1])), 1)
+
+
+def meminfo():
+    m = {}
+    for line in read_file("/proc/meminfo").splitlines():
+        k, _, v = line.partition(":")
+        try:
+            m[k] = int(v.split()[0]) * 1024
+        except (ValueError, IndexError):
+            pass
+    return m
+
+
+def gpu_name():
+    try:
+        out = run(["lspci", "-mm"], timeout=3)
+        for line in out.splitlines():
+            if re.search(r'"(VGA|3D|Display)', line):
+                parts = shlex.split(line)
+                return (parts[2] + " " + parts[3]).replace(" Corporation", "")
+    except ApiError:
+        pass
+    return read_file("/sys/class/drm/card0/device/uevent").partition("DRIVER=")[2].split("\n")[0] or "Unknown"
+
+
+def battery():
+    base = "/sys/class/power_supply"
+    try:
+        for n in sorted(os.listdir(base)):
+            if read_file(os.path.join(base, n, "type")) == "Battery":
+                cap = read_file(os.path.join(base, n, "capacity"))
+                if cap.isdigit():
+                    return {"percent": int(cap), "charging": read_file(os.path.join(base, n, "status")) == "Charging"}
+    except OSError:
+        pass
+    return None
+
+
+def resolution():
+    try:
+        outs = json.loads(run(["swaymsg", "-t", "get_outputs", "-r"], timeout=3))
+        o = next((x for x in outs if x.get("active")), None)
+        if o and o.get("current_mode"):
+            return "%dx%d @ %.0f Hz" % (o["current_mode"]["width"], o["current_mode"]["height"], o["current_mode"]["refresh"] / 1000)
+    except (ApiError, ValueError):
+        pass
+    return None
+
+
+def sysinfo():
+    osr = dict(re.findall(r'^(\w+)="?([^"\n]*)"?', read_file("/etc/os-release"), re.M))
+    cpu = re.search(r"model name\s*:\s*(.*)", read_file("/proc/cpuinfo"))
+    mem = meminfo()
+    st = os.statvfs("/")
+    vendor = read_file("/sys/class/dmi/id/sys_vendor")
+    product = read_file("/sys/class/dmi/id/product_name")
+    return {
+        "os": osr.get("PRETTY_NAME", "Zurbax OS") + (" (live)" if is_live() else ""),
+        "kernel": os.uname().release,
+        "host": (vendor + " " + product).strip() or "Computer",
+        "cpu": re.sub(r"\s+", " ", cpu.group(1)) if cpu else os.uname().machine,
+        "cores": os.cpu_count(),
+        "cpuPercent": cpu_percent(),
+        "memTotal": mem.get("MemTotal"),
+        "memUsed": mem.get("MemTotal", 0) - mem.get("MemAvailable", 0),
+        "uptime": int(float(read_file("/proc/uptime", "0").split()[0])),
+        "gpu": gpu_name(),
+        "resolution": resolution(),
+        "battery": battery(),
+        "disk": {"total": st.f_blocks * st.f_frsize, "used": (st.f_blocks - st.f_bfree) * st.f_frsize},
+        "shell": os.path.basename(os.environ.get("SHELL", "bash")),
+        "live": is_live(),
+        "lockNeedsPassword": not is_live(),  # installed systems always have a password
+    }
+
+# ------------------------------------------------------------------ apps
+
+HIDDEN_APPS = {"foot", "footclient", "foot-server", "firefox", "zurbax-shell", "zbridge-open"}
+_icon_cache = {}
+
+
+def find_icon(name):
+    if not name:
+        return None
+    if name in _icon_cache:
+        return _icon_cache[name]
+    found = None
+    if os.path.isabs(name) and os.path.isfile(name):
+        found = name
+    else:
+        best = -1
+        for root in ICON_ROOTS:
+            for dirpath, _dirs, files in os.walk(root):
+                for ext in (".svg", ".png"):
+                    if name + ext in files:
+                        m = re.search(r"/(\d+)x\d+/", dirpath + "/")
+                        score = 1000 if ext == ".svg" else (int(m.group(1)) if m else 1)
+                        score = min(score, 1000) - (0 if "/apps" in dirpath or "pixmaps" in dirpath else 500)
+                        if score > best:
+                            best, found = score, os.path.join(dirpath, name + ext)
+    _icon_cache[name] = found
+    return found
+
+
+def parse_desktop(path):
+    entry, sect = {}, None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    sect = line
+                elif sect == "[Desktop Entry]" and "=" in line:
+                    k, _, v = line.partition("=")
+                    entry.setdefault(k.strip(), v.strip())
+    except OSError:
+        return None
+    return entry
+
+
+def list_apps():
+    apps = {}
+    for d in APP_DIRS:
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".desktop"):
+                continue
+            aid = fn[:-8]
+            e = parse_desktop(os.path.join(d, fn))
+            if not e or e.get("Type") != "Application" or e.get("NoDisplay") == "true" or e.get("Hidden") == "true":
+                apps.pop(aid, None)
+                continue
+            if aid in HIDDEN_APPS or not e.get("Exec"):
+                continue
+            icon = find_icon(e.get("Icon"))
+            apps[aid] = {
+                "id": aid, "name": e.get("Name", aid), "exec": e["Exec"],
+                "icon": "/icon?path=" + urllib.parse.quote(icon) if icon else None,
+                "wmclass": e.get("StartupWMClass", aid), "keywords": e.get("Keywords", ""),
+                "terminal": e.get("Terminal") == "true",
+            }
+    return list(apps.values())
+
+
+def exec_from_desktop(execline):
+    # Drop field codes (%f %u %F %U %i %c %k); keep %%.
+    args = [a for a in shlex.split(execline) if not re.fullmatch(r"%[a-zA-Z]", a)]
+    return [a.replace("%%", "%") for a in args]
+
+
+def launch(app_id, args):
+    if not isinstance(args, list) or not all(isinstance(a, str) for a in args):
+        args = []
+    if app_id == "firefox":
+        url = next((a for a in args if re.match(r"^https?://", a)), None)
+        spawn(["firefox"] + ([url] if url else []))
+    elif app_id == "terminal":
+        spawn(["foot"])
+    elif app_id == "installer":
+        if not is_live():
+            raise ApiError("Zurbax OS is already installed", 400)
+        spawn(["foot", "-T", "Install Zurbax OS", "-W", "100x32", "sudo", "/usr/sbin/zurbax-install"])
+    else:
+        app = next((a for a in list_apps() if a["id"] == app_id), None)
+        if not app:
+            raise ApiError("Unknown app " + app_id, 404)
+        cmd = exec_from_desktop(app["exec"])
+        spawn(["foot"] + cmd if app["terminal"] else cmd)
+    return {"ok": True}
+
+# ------------------------------------------------------------------ windows (sway IPC)
+
+_hidden_by_overlay = []
+_overlay_lock = threading.Lock()
+
+
+def sway(*cmd):
+    return run(["swaymsg"] + list(cmd), timeout=4)
+
+
+def walk(node, ws=None, out=None):
+    out = [] if out is None else out
+    if node.get("type") == "workspace":
+        ws = node.get("name")
+    for child in node.get("nodes", []) + node.get("floating_nodes", []):
+        walk(child, ws, out)
+    if node.get("type") in ("con", "floating_con") and node.get("pid") and not node.get("nodes"):
+        props = node.get("window_properties") or {}
+        app_id = node.get("app_id") or props.get("class") or ""
+        if app_id != SHELL_APP_ID and not (node.get("name") or "").startswith("Zurbax Shell"):
+            out.append({
+                "id": node["id"], "app_id": app_id, "class": props.get("class", ""),
+                "title": node.get("name") or app_id, "focused": bool(node.get("focused")),
+                "hidden": ws == "__i3_scratch", "rect": node.get("rect"),
+            })
+    return out
+
+
+def windows():
+    try:
+        tree = json.loads(sway("-t", "get_tree", "-r"))
+    except (ApiError, ValueError):
+        return []
+    return walk(tree)
+
+
+def win_action(action, con_id):
+    if not isinstance(con_id, int):
+        raise ApiError("bad window id")
+    w = next((x for x in windows() if x["id"] == con_id), None)
+    if not w:
+        raise ApiError("No such window", 404)
+    sel = "[con_id=%d]" % con_id
+    if action == "focus":
+        if w["hidden"]:
+            sway(sel, "scratchpad", "show")
+        sway(sel, "focus")
+    elif action == "minimize":
+        sway(sel, "move", "scratchpad")
+    elif action == "close":
+        sway(sel, "kill")
+    else:
+        raise ApiError("bad action")
+    return {"ok": True}
+
+
+def hide_all(on):
+    """Overlay/lock: temporarily move native windows away, then bring them back."""
+    with _overlay_lock:
+        if on:
+            for w in windows():
+                if not w["hidden"]:
+                    try:
+                        sway("[con_id=%d]" % w["id"], "move", "scratchpad")
+                        _hidden_by_overlay.append(w)
+                    except ApiError:
+                        pass
+            try:
+                sway("[app_id=%s]" % SHELL_APP_ID, "focus")
+            except ApiError:
+                pass
+        else:
+            for w in _hidden_by_overlay:
+                r = w.get("rect") or {}
+                try:
+                    sway("[con_id=%d]" % w["id"], "scratchpad", "show")
+                    if r:
+                        sway("[con_id=%d]" % w["id"], "move", "absolute", "position", str(r["x"]), str(r["y"]))
+                except ApiError:
+                    pass
+            focused = next((w for w in _hidden_by_overlay if w["focused"]), None)
+            if focused:
+                try:
+                    sway("[con_id=%d]" % focused["id"], "focus")
+                except ApiError:
+                    pass
+            _hidden_by_overlay.clear()
+    return {"ok": True}
+
+# ------------------------------------------------------------------ hardware
+
+def set_volume(value, muted):
+    v = max(0, min(100, int(value)))
+    run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", "%.2f" % (v / 100)])
+    run(["wpctl", "set-mute", "@DEFAULT_AUDIO_SINK@", "1" if muted else "0"])
+    return {"ok": True}
+
+
+def set_brightness(value):
+    base = "/sys/class/backlight"
+    devs = sorted(os.listdir(base)) if os.path.isdir(base) else []
+    if not devs:
+        return {"ok": False, "note": "No adjustable backlight"}
+    d = os.path.join(base, devs[0])
+    mx = int(read_file(os.path.join(d, "max_brightness"), "100"))
+    pct = max(5, min(100, int(value)))
+    try:
+        with open(os.path.join(d, "brightness"), "w") as f:
+            f.write(str(max(1, mx * pct // 100)))
+    except OSError as e:
+        raise ApiError("Cannot set brightness: " + e.strerror, 500)
+    return {"ok": True}
+
+
+ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def wifi_dev():
+    out = ANSI.sub("", run(["iwctl", "device", "list"], timeout=5))
+    for line in out.splitlines():
+        parts = line.split()
+        if parts and parts[0].startswith("wl"):
+            return parts[0]
+    raise ApiError("No Wi-Fi adapter found", 404)
+
+
+def wifi_scan():
+    dev = wifi_dev()
+    try:
+        run(["iwctl", "station", dev, "scan"], timeout=8)
+        time.sleep(2)
+    except ApiError:
+        pass
+    out = ANSI.sub("", run(["iwctl", "station", dev, "get-networks"], timeout=8))
+    nets = []
+    for line in out.splitlines()[4:]:
+        m = re.match(r"^\s*(>)?\s*(.+?)\s{2,}(psk|open|8021x|wep)\s+(\**)\s*$", line)
+        if m:
+            nets.append({"ssid": m.group(2).strip(), "secure": m.group(3) != "open",
+                         "signal": min(100, len(m.group(4)) * 25), "connected": bool(m.group(1))})
+    return {"networks": nets}
+
+
+def wifi_connect(ssid, pw):
+    if not isinstance(ssid, str) or not ssid or len(ssid) > 64:
+        raise ApiError("bad network name")
+    dev = wifi_dev()
+    cmd = ["iwctl"] + (["--passphrase", pw] if pw else []) + ["station", dev, "connect", ssid]
+    run(cmd, timeout=30)
+    return {"ok": True}
+
+
+def wifi_power(on):
+    dev = wifi_dev()
+    run(["iwctl", "device", dev, "set-property", "Powered", "on" if on else "off"])
+    return {"ok": True}
+
+# ------------------------------------------------------------------ auth (lock screen)
+
+_auth_fail = {"n": 0, "until": 0.0}
+_auth_lock = threading.Lock()
+
+
+def auth(password):
+    with _auth_lock:
+        now = time.time()
+        if now < _auth_fail["until"]:
+            raise ApiError("Too many tries. Wait %d s" % (_auth_fail["until"] - now), 429)
+        if not isinstance(password, str) or len(password) > 512:
+            return {"ok": False}
+        try:
+            p = subprocess.run(["/usr/libexec/zurbax/zurbax-checkpass"], input=password + "\n",
+                               capture_output=True, text=True, timeout=10)
+            ok = p.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            ok = False
+        if ok:
+            _auth_fail.update(n=0, until=0)
+        else:
+            _auth_fail["n"] += 1
+            if _auth_fail["n"] >= 5:
+                _auth_fail["until"] = now + 30
+                _auth_fail["n"] = 0
+            time.sleep(1)
+        return {"ok": ok}
+
+# ------------------------------------------------------------------ files
+
+def fs_entry(p):
+    try:
+        st = os.stat(p)
+        isdir = os.path.isdir(p)
+    except OSError:
+        st, isdir = None, False
+    return {"name": os.path.basename(p), "path": p, "dir": isdir,
+            "size": st.st_size if st and not isdir else 0, "mtime": int(st.st_mtime * 1000) if st else 0}
+
+
+def fs_list(path):
+    p = any_path(path)
+    try:
+        names = os.listdir(p)
+    except OSError as e:
+        raise ApiError(e.strerror + ": " + p, 404 if e.errno == errno.ENOENT else 403)
+    ents = [fs_entry(os.path.join(p, n)) for n in names]
+    ents.sort(key=lambda e: (not e["dir"], e["name"].lower()))
+    return {"entries": ents}
+
+
+def fs_read(path):
+    p = any_path(path)
+    if os.path.isdir(p):
+        raise ApiError("Is a folder")
+    if os.path.getsize(p) > MAX_READ:
+        raise ApiError("File is too big to open here (over 2 MB)")
+    with open(p, "rb") as f:
+        data = f.read()
+    if b"\0" in data[:8192]:
+        raise ApiError("This is not a text file")
+    return {"text": data.decode("utf-8", errors="replace")}
+
+
+def fs_write(path, text):
+    if not isinstance(text, str):
+        raise ApiError("bad text")
+    p = in_home(path, must_exist=False)
+    if not os.path.isdir(os.path.dirname(p)):
+        raise ApiError("Folder does not exist")
+    tmp = p + ".zurbax-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, p)
+    return {"ok": True}
+
+
+def fs_remove(path):
+    p = in_home(path)
+    if p == HOME:
+        raise ApiError("Refusing to remove your home folder", 403)
+    trash = os.path.join(HOME, ".local/share/Trash/files")
+    os.makedirs(trash, exist_ok=True)
+    dest = os.path.join(trash, os.path.basename(p))
+    n = 1
+    while os.path.lexists(dest):
+        n += 1
+        dest = os.path.join(trash, "%s.%d" % (os.path.basename(p), n))
+    shutil.move(p, dest)
+    return {"ok": True, "trash": dest}
+
+
+def fs_rename(path, to):
+    a = in_home(path)
+    b = in_home(to, must_exist=False)
+    if os.path.lexists(b):
+        raise ApiError("Already exists: " + os.path.basename(b))
+    os.rename(a, b)
+    return {"ok": True}
+
+
+def fs_mkdir(path):
+    p = in_home(path, must_exist=False)
+    os.mkdir(p)
+    return {"ok": True}
+
+
+def fs_open(path):
+    p = any_path(path)
+    low = p.lower()
+    if low.endswith((".exe", ".msi", ".bat")):
+        spawn(["zbridge", "run", p])
+    elif low.endswith((".html", ".htm", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".mp4", ".webm", ".mp3", ".ogg")):
+        spawn(["firefox", "file://" + urllib.parse.quote(p)])
+    else:
+        raise ApiError("No app can open this kind of file yet")
+    return {"ok": True}
+
+# ------------------------------------------------------------------ bridge & care (call the CLIs)
+
+def zbridge(*args, detach=False):
+    if detach:
+        spawn(["zbridge"] + list(args))
+        return {"ok": True}
+    return json.loads(run(["zbridge"] + list(args) + ["--json"], timeout=30))
+
+
+def care(action):
+    if action == "doctor":
+        return json.loads(run(["zurbax", "doctor", "--json"], timeout=30))
+    if action == "clean":
+        return json.loads(run(["zurbax", "clean", "--json"], timeout=120))
+    if action == "update":
+        return json.loads(run(["zpkg", "check", "--json"], timeout=60))
+    raise ApiError("bad action")
+
+
+CLAUDE_ID = "zurbax-claude"
+
+
+def claude_toggle():
+    """Right-edge panel: a real Firefox window with claude.ai docked on the right."""
+    w = next((x for x in windows() if x["app_id"] == CLAUDE_ID), None)
+    if not w:
+        prof = os.path.join(HOME, ".local/share/zurbax/claude-profile")
+        os.makedirs(prof, exist_ok=True)
+        spawn(["firefox", "--no-remote", "--new-instance", "--profile", prof, "--name", CLAUDE_ID,
+               "--class", CLAUDE_ID, "https://claude.ai/"])
+    elif w["hidden"] or not w["focused"]:
+        sel = "[con_id=%d]" % w["id"]
+        if w["hidden"]:
+            sway(sel, "scratchpad", "show")
+        sway(sel, "resize", "set", "width", "34", "ppt", "height", "100", "ppt")
+        sway(sel, "move", "position", "66", "ppt", "0", "ppt")
+        sway(sel, "focus")
+    else:
+        sway("[con_id=%d]" % w["id"], "move", "scratchpad")
+    return {"ok": True}
+
+
+def power(action):
+    if action in ("poweroff", "reboot"):
+        run(["sudo", "-n", "/usr/bin/zctl", action])
+    elif action == "suspend":
+        run(["sudo", "-n", "/usr/libexec/zurbax/zurbax-suspend"])
+    else:
+        raise ApiError("bad action")
+    return {"ok": True}
+
+# ------------------------------------------------------------------ HTTP
+
+def S(body, key, typ=str, default=None):
+    v = body.get(key, default)
+    if v is not None and not isinstance(v, typ):
+        raise ApiError("bad " + key)
+    return v
+
+
+ROUTES_GET = {
+    "sysinfo": lambda q: sysinfo(),
+    "apps": lambda q: {"apps": list_apps()},
+    "windows": lambda q: {"windows": windows()},
+    "fs/home": lambda q: {"home": HOME},
+    "bridge/list": lambda q: zbridge("list"),
+    "wifi/scan": lambda q: wifi_scan(),
+    "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
+}
+ROUTES_POST = {
+    "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
+    "win": lambda b: win_action(S(b, "action"), b.get("id")),
+    "overlay": lambda b: hide_all(bool(b.get("on"))),
+    "lock": lambda b: hide_all(bool(b.get("on"))),
+    "power": lambda b: power(S(b, "action")),
+    "volume": lambda b: set_volume(S(b, "value", (int, float), 50), bool(b.get("muted"))),
+    "brightness": lambda b: set_brightness(S(b, "value", (int, float), 100)),
+    "wifi/connect": lambda b: wifi_connect(S(b, "ssid"), S(b, "pass") or ""),
+    "wifi/power": lambda b: wifi_power(bool(b.get("on"))),
+    "auth": lambda b: auth(S(b, "password")),
+    "fs/list": lambda b: fs_list(S(b, "path")),
+    "fs/read": lambda b: fs_read(S(b, "path")),
+    "fs/write": lambda b: fs_write(S(b, "path"), S(b, "text")),
+    "fs/mkdir": lambda b: fs_mkdir(S(b, "path")),
+    "fs/remove": lambda b: fs_remove(S(b, "path")),
+    "fs/rename": lambda b: fs_rename(S(b, "path"), S(b, "to")),
+    "fs/open": lambda b: fs_open(S(b, "path")),
+    "bridge/info": lambda b: zbridge("info", any_path(S(b, "path"))),
+    "bridge/install": lambda b: zbridge("install", any_path(S(b, "path")), "--name", S(b, "name") or "", detach=True),
+    "bridge/run": lambda b: zbridge("run", S(b, "target"), detach=True),
+    "bridge/remove": lambda b: zbridge("remove", S(b, "name"), "--yes"),
+    "bridge/config": lambda b: zbridge("config", S(b, "name"), detach=True),
+    "care": lambda b: care(S(b, "action")),
+    "claude": lambda b: claude_toggle(),
+}
+MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
+        ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version = "zurbax-hostd"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def send(self, code, body, ctype="application/json", extra=None):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def host_ok(self):
+        if self.headers.get("Host") != "127.0.0.1:%d" % PORT:
+            return False
+        o = self.headers.get("Origin")
+        return o is None or o == ORIGIN
+
+    def api_ok(self):
+        t = self.headers.get("X-Zurbax-Token", "")
+        return self.host_ok() and hmac.compare_digest(t.encode(), TOKEN.encode())
+
+    def do_GET(self):
+        if not self.host_ok():
+            return self.send(403, {"error": "forbidden"})
+        u = urllib.parse.urlsplit(self.path)
+        if u.path.startswith("/api/"):
+            if not self.api_ok():
+                return self.send(403, {"error": "forbidden"})
+            return self.dispatch(ROUTES_GET, u.path[5:], urllib.parse.parse_qs(u.query))
+        if u.path == "/icon":
+            return self.icon(urllib.parse.parse_qs(u.query).get("path", [""])[0])
+        return self.static(u.path)
+
+    def do_POST(self):
+        u = urllib.parse.urlsplit(self.path)
+        if not u.path.startswith("/api/") or not self.api_ok():
+            return self.send(403, {"error": "forbidden"})
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            return self.send(415, {"error": "json only"})
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            return self.send(413, {"error": "too big"})
+        try:
+            body = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except ValueError:
+            return self.send(400, {"error": "bad json"})
+        return self.dispatch(ROUTES_POST, u.path[5:], body)
+
+    def dispatch(self, routes, name, arg):
+        fn = routes.get(name)
+        if not fn:
+            return self.send(404, {"error": "no such endpoint"})
+        try:
+            return self.send(200, fn(arg))
+        except ApiError as e:
+            return self.send(e.code, {"error": str(e)})
+        except OSError as e:
+            return self.send(500, {"error": e.strerror or str(e)})
+        except Exception as e:  # noqa: BLE001 - report, never crash the shell
+            return self.send(500, {"error": "internal error: %s" % type(e).__name__})
+
+    def icon(self, path):
+        p = os.path.realpath(path)
+        if not any(p.startswith(os.path.realpath(r) + os.sep) for r in ICON_ROOTS) or not os.path.isfile(p):
+            return self.send(404, {"error": "no icon"})
+        ext = os.path.splitext(p)[1]
+        if ext not in (".png", ".svg"):
+            return self.send(404, {"error": "no icon"})
+        with open(p, "rb") as f:
+            return self.send(200, f.read(), MIME[ext], {"Cache-Control": "max-age=86400"})
+
+    def static(self, path):
+        if path in ("", "/"):
+            path = "/index.html"
+        p = os.path.realpath(os.path.join(SHELL_DIR, path.lstrip("/")))
+        root = os.path.realpath(SHELL_DIR)
+        if not p.startswith(root + os.sep) or not os.path.isfile(p):
+            return self.send(404, b"not found", "text/plain")
+        with open(p, "rb") as f:
+            data = f.read()
+        if p.endswith("index.html"):
+            meta = ('<meta name="zurbax-host" content="%s">' % TOKEN).encode()
+            data = data.replace(b"<head>", b"<head>\n" + meta, 1)
+            csp = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
+                   "script-src 'self'; connect-src 'self'; frame-src https: http:; font-src 'self'")
+            return self.send(200, data, MIME[".html"], {"Content-Security-Policy": csp})
+        return self.send(200, data, MIME.get(os.path.splitext(p)[1], "application/octet-stream"))
+
+
+class Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
+def control_fifo():
+    """zurbax-shellctl writes one-line commands here (keyboard shortcuts from sway)."""
+    d = os.path.join(RUNTIME, "zurbax")
+    path = os.path.join(d, "control")
+    try:
+        os.unlink(path)
+    except OSError:
+        pass
+    os.mkfifo(path, 0o600)
+    allowed = {"launcher", "qs", "notifs", "lock", "power", "cycle", "files", "settings", "claude"}
+    while True:
+        with open(path) as f:
+            for line in f:
+                cmd = line.strip()
+                if cmd not in allowed:
+                    continue
+                if cmd == "cycle":
+                    ws = [w for w in windows() if not w["hidden"]]
+                    if len(ws) > 1:
+                        i = next((k for k, w in enumerate(ws) if w["focused"]), -1)
+                        try:
+                            sway("[con_id=%d]" % ws[(i + 1) % len(ws)]["id"], "focus")
+                        except ApiError:
+                            pass
+                    continue
+                if cmd == "claude":
+                    try:
+                        claude_toggle()
+                    except ApiError:
+                        pass
+                    continue
+                try:
+                    sway("[app_id=%s]" % SHELL_APP_ID, "focus")
+                except ApiError:
+                    pass
+                push_event({"type": "shell", "cmd": cmd})
+
+
+def main():
+    d = os.path.join(RUNTIME, "zurbax")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    tok = os.path.join(d, "token")
+    fd = os.open(tok, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(TOKEN)
+    threading.Thread(target=control_fifo, daemon=True).start()
+    cpu_percent()
+    srv = Server(("127.0.0.1", PORT), Handler)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()

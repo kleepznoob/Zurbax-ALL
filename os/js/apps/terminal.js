@@ -132,8 +132,7 @@
         },
         calc(a, raw) {
           const q = raw.replace(/^calc\s*/, '');
-          if (!/^[\d\s+\-*/().%^]+$/.test(q)) throw new Error('calc: numbers and + - * / % ^ ( ) only');
-          out(String(Function('"use strict";return (' + q.replace(/\^/g, '**') + ')')()));
+          out(String(Z.calc(q)));
         },
         notify(a, raw) { Z.notify({ title: raw.replace(/^notify\s*/, '') || 'Hello!', icon: 'terminal', appId: 'terminal' }); },
         history() { hist.forEach((h, i) => out(String(i + 1).padStart(4) + '  ' + h)); },

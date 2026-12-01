@@ -11,14 +11,14 @@
   const wins = [];
   let zTop = 10;
   let seq = 0;
-  const TOP = 40;      // status bar height + gap
-  const BOTTOM = 84;   // dock height + gap
+  const TOP = 8;       // screen gap (no top bar)
+  const BAR = 78;      // left bar width + gaps
   const MIN_W = 300, MIN_H = 200;
 
   function area() {
     const W = window.innerWidth, H = window.innerHeight;
-    const bottom = Z.settings.get('dockAutohide') ? 12 : BOTTOM;
-    return { x: 8, y: TOP, w: W - 16, h: H - TOP - bottom };
+    const left = Z.settings.get('dockAutohide') ? 8 : BAR;
+    return { x: left, y: TOP, w: W - left - 8, h: H - TOP - 8 };
   }
 
   function dockTarget(appId) {
@@ -119,7 +119,7 @@
     // Open animation: grow out of the dock icon.
     const t = dockTarget(app.id);
     surface.style.transformOrigin = `${t.x - win.x}px ${t.y - win.y}px`;
-    animate(surface, [{ transform: 'scale(.6)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 380, 'cubic-bezier(.05,.7,.1,1)');
+    animate(surface, [{ transform: 'scale(.82)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }], 420, 'cubic-bezier(.05,.9,.1,1.05)');
     Z.emit('wm:open', win);
     Z.emit('wm:change');
     return win;

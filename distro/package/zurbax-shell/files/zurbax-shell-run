@@ -1,0 +1,16 @@
+#!/bin/sh
+# Runs the Zurbax shell page in a dedicated, locked-down Firefox profile and
+# restarts it if it ever exits. Started from the sway config.
+P="$HOME/.cache/zurbax/shell-profile"
+mkdir -p "$P"
+cp -f /usr/share/zurbax/firefox-shell/user.js "$P/user.js"
+# wait for hostd
+for i in $(seq 1 50); do
+	[ -s "$XDG_RUNTIME_DIR/zurbax/token" ] && break
+	sleep 0.1
+done
+while :; do
+	firefox --kiosk --no-remote --new-instance --profile "$P" --name zurbax-shell --class zurbax-shell \
+		"http://127.0.0.1:7777/" >/dev/null 2>&1
+	sleep 1
+done

@@ -35,19 +35,27 @@
     <div id="windows"><div id="snap-preview"></div></div>
   </main>
 
-  <!-- Status bar -->
-  <header id="statusbar">
-    <button class="sb-left" id="sb-clock" aria-label="Notifications"><span id="sb-time">--:--</span><span id="sb-date"></span></button>
-    <div class="sb-center" id="sb-active"></div>
-    <button class="sb-right" id="sb-status" aria-label="Quick settings"></button>
-  </header>
-
-  <!-- Dock / taskbar -->
+  <!-- Left bar (taskbar) -->
   <nav id="dock" aria-label="Taskbar">
     <button class="dock-launcher" id="dock-launcher" aria-label="All apps"></button>
     <div class="dock-sep"></div>
     <div id="dock-apps"></div>
+    <div class="dock-fill"></div>
+    <button class="bar-status" id="dock-status" aria-label="Control center"></button>
+    <button class="bar-clock" id="dock-clock" aria-label="Notifications"><span class="h">--</span><span class="m">--</span><span class="d"></span></button>
+    <button class="bar-btn" id="dock-power" aria-label="Power"></button>
   </nav>
+
+  <!-- Edge "bumps": hover to reveal, click to open -->
+  <div class="hot hot-top" data-bump="bump-top"></div>
+  <button class="bump bump-top" id="bump-top" aria-label="Open control center"><span class="bump-in"></span></button>
+  <div class="hot hot-corner" data-bump="bump-corner"></div>
+  <button class="bump bump-corner" id="bump-corner" aria-label="Open apps"><span class="bump-in"></span></button>
+  <div class="hot hot-right" data-bump="bump-right"></div>
+  <button class="bump bump-right" id="bump-right" aria-label="Open Claude"><span class="bump-in"></span></button>
+
+  <!-- Claude side panel (web preview; on the OS it is a real Firefox window) -->
+  <aside id="side" aria-hidden="true"></aside>
 
   <!-- Launcher sheet -->
   <section id="launcher" class="sheet" aria-hidden="true">
@@ -62,7 +70,7 @@
   </section>
 
   <!-- Quick settings shade -->
-  <section id="qs" class="shade" aria-hidden="true"></section>
+  <section id="qs" class="cc" aria-hidden="true"></section>
   <!-- Notification shade -->
   <section id="notifs" class="shade left" aria-hidden="true"></section>
   <div id="toasts"></div>
