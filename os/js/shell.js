@@ -705,7 +705,10 @@
     tick(); setInterval(tick, 1000);
     renderStatus(); pollBattery();
     if (Z.host.real) {
-      try { const i = await Z.host.sysinfo(); needPass = !!i.lockNeedsPassword; } catch (e) { /* */ }
+      try {
+        const i = await Z.host.sysinfo(); needPass = !!i.lockNeedsPassword;
+        if (!i.live && Z.apps.installer) { delete Z.apps.installer; Z.appOrder = Z.appOrder.filter((x) => x !== 'installer'); }
+      } catch (e) { /* */ }
       await loadNativeApps();
       pollWindows(); setInterval(pollWindows, 1200);
       hostEvents();
