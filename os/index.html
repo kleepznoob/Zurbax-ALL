@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Zurbax OS</title>
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="css/shell.css">
+<link rel="stylesheet" href="css/apps.css">
+</head>
+<body class="booting">
+  <!-- Boot splash -->
+  <div id="boot" aria-hidden="true">
+    <div class="boot-logo">
+      <svg viewBox="0 0 120 120" width="96" height="96">
+        <defs>
+          <linearGradient id="zbg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#8ab4ff"/><stop offset="1" stop-color="#c58af9"/>
+          </linearGradient>
+        </defs>
+        <circle class="boot-ring" cx="60" cy="60" r="52" fill="none" stroke="url(#zbg)" stroke-width="8" stroke-linecap="round"/>
+        <path class="boot-z" d="M40 40 H80 L40 80 H80" fill="none" stroke="#fff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </div>
+    <div class="boot-name">zurbax</div>
+  </div>
+
+  <!-- Wallpaper (drawn by JS, transform-only animation) -->
+  <div id="wallpaper"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div></div>
+
+  <!-- Desktop -->
+  <main id="desktop" aria-label="Desktop">
+    <section id="glance" class="glance"></section>
+    <div id="desktop-icons"></div>
+    <div id="windows"></div>
+    <div id="snap-preview"></div>
+  </main>
+
+  <!-- Status bar -->
+  <header id="statusbar">
+    <button class="sb-left" id="sb-clock" aria-label="Notifications"><span id="sb-time">--:--</span><span id="sb-date"></span></button>
+    <div class="sb-center" id="sb-active"></div>
+    <button class="sb-right" id="sb-status" aria-label="Quick settings"></button>
+  </header>
+
+  <!-- Dock / taskbar -->
+  <nav id="dock" aria-label="Taskbar">
+    <button class="dock-launcher" id="dock-launcher" aria-label="All apps"></button>
+    <div class="dock-sep"></div>
+    <div id="dock-apps"></div>
+  </nav>
+
+  <!-- Launcher sheet -->
+  <section id="launcher" class="sheet" aria-hidden="true">
+    <div class="launcher-inner">
+      <label class="search-pill">
+        <span class="ic" data-icon="search"></span>
+        <input id="launcher-search" type="text" placeholder="Search apps, settings, commands" autocomplete="off" spellcheck="false">
+      </label>
+      <div id="launcher-suggest" class="launcher-row"></div>
+      <div id="launcher-grid" class="app-grid"></div>
+    </div>
+  </section>
+
+  <!-- Quick settings shade -->
+  <section id="qs" class="shade" aria-hidden="true"></section>
+  <!-- Notification shade -->
+  <section id="notifs" class="shade left" aria-hidden="true"></section>
+  <div id="toasts"></div>
+  <div id="ctxmenu" role="menu"></div>
+  <div id="scrim"></div>
+  <div id="dimmer"></div>
+  <div id="nightlight"></div>
+
+  <!-- Lock screen -->
+  <section id="lock" aria-label="Lock screen">
+    <div class="lock-clock" id="lock-clock"><span class="h">00</span><span class="m">00</span></div>
+    <div class="lock-date" id="lock-date"></div>
+    <div class="lock-hint"><span class="ic" data-icon="lock"></span><span>Click, press a key or swipe up to unlock</span></div>
+  </section>
+
+  <!-- Power dialog -->
+  <section id="power" class="dialog-wrap" aria-hidden="true"></section>
+
+  <script src="js/core.js"></script>
+  <script src="js/host.js"></script>
+  <script src="js/vfs.js"></script>
+  <script src="js/wm.js"></script>
+  <script src="js/apps/settings.js"></script>
+  <script src="js/apps/files.js"></script>
+  <script src="js/apps/terminal.js"></script>
+  <script src="js/apps/firefox.js"></script>
+  <script src="js/apps/bridge.js"></script>
+  <script src="js/apps/notes.js"></script>
+  <script src="js/apps/calculator.js"></script>
+  <script src="js/apps/clock.js"></script>
+  <script src="js/apps/monitor.js"></script>
+  <script src="js/apps/care.js"></script>
+  <script src="js/apps/welcome.js"></script>
+  <script src="js/shell.js"></script>
+</body>
+</html>
