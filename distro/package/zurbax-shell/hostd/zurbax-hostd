@@ -217,6 +217,13 @@ def sysinfo():
         "lockNeedsPassword": not is_live(),  # installed systems always have a password
     }
 
+def dmesg_lines():
+    """The real kernel boot log, for the boot animation (empty if restricted)."""
+    try:
+        return run(["dmesg"], timeout=4).splitlines()[-400:]
+    except ApiError:
+        return []
+
 # ------------------------------------------------------------------ apps
 
 HIDDEN_APPS = {"foot", "footclient", "foot-server", "firefox", "zurbax-shell", "zbridge-open"}
@@ -470,6 +477,13 @@ def wifi_power(on):
     run(["iwctl", "device", dev, "set-property", "Powered", "on" if on else "off"])
     return {"ok": True}
 
+def bt_power(on):
+    run(["rfkill", "unblock" if on else "block", "bluetooth"], timeout=5)
+    if on:
+        time.sleep(0.5)
+    run(["bluetoothctl", "power", "on" if on else "off"], timeout=8)
+    return {"ok": True}
+
 # ------------------------------------------------------------------ auth (lock screen)
 
 _auth_fail = {"n": 0, "until": 0.0}
@@ -654,6 +668,7 @@ ROUTES_GET = {
     "apps": lambda q: {"apps": list_apps()},
     "windows": lambda q: {"windows": windows()},
     "fs/home": lambda q: {"home": HOME},
+    "dmesg": lambda q: {"lines": dmesg_lines()},
     "bridge/list": lambda q: zbridge("list"),
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
@@ -668,6 +683,7 @@ ROUTES_POST = {
     "brightness": lambda b: set_brightness(S(b, "value", (int, float), 100)),
     "wifi/connect": lambda b: wifi_connect(S(b, "ssid"), S(b, "pass") or ""),
     "wifi/power": lambda b: wifi_power(bool(b.get("on"))),
+    "bluetooth/power": lambda b: bt_power(bool(b.get("on"))),
     "auth": lambda b: auth(S(b, "password")),
     "fs/list": lambda b: fs_list(S(b, "path")),
     "fs/read": lambda b: fs_read(S(b, "path")),

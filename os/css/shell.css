@@ -100,17 +100,13 @@ body.wp-photo.live-wp #wallpaper .photo { animation: kenburns 60s ease-in-out in
 }
 
 /* ------------------------------------------------------------------- boot */
-#boot {
-  position: fixed; inset: 0; z-index: 9000; display: grid; place-content: center; justify-items: center; gap: 18px;
-  background: #000; color: #fff; transition: opacity var(--d-l) var(--ease), visibility 0s linear var(--d-l);
-}
+#boot { position: fixed; inset: 0; z-index: 9000; background: #000; transition: opacity var(--d-xl) var(--ease), visibility 0s linear var(--d-xl); }
 body:not(.booting) #boot { opacity: 0; visibility: hidden; }
-.boot-ring { stroke-dasharray: 330; stroke-dashoffset: 330; transform-origin: 60px 60px; transform: rotate(-90deg); animation: ring 1.1s var(--ease-emph) .15s forwards; }
-.boot-z { stroke-dasharray: 140; stroke-dashoffset: 140; animation: zdraw .7s var(--ease-emph) .55s forwards; }
-.boot-name { font-size: 22px; letter-spacing: .32em; font-weight: 500; opacity: 0; animation: fadeup .6s var(--ease-emph) .9s forwards; text-transform: lowercase; }
-@keyframes ring { to { stroke-dashoffset: 0; } }
-@keyframes zdraw { to { stroke-dashoffset: 0; } }
-@keyframes fadeup { from { opacity: 0; transform: translateY(8px); } to { opacity: .85; transform: none; } }
+#boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.boot-label { position: absolute; left: 40px; bottom: 34px; display: grid; gap: 2px; color: #ffd84a; opacity: 0; transform: translateY(14px); transition: opacity calc(700ms * var(--speed)) var(--ease), transform calc(900ms * var(--speed)) var(--ease-emph); text-shadow: 0 0 24px rgba(255, 196, 36, .45); }
+.boot-label.show { opacity: 1; transform: none; }
+.bl-name { font-size: 46px; font-weight: 600; letter-spacing: .02em; line-height: 1; font-variation-settings: 'ROND' 100; }
+.bl-ver { font-size: 15px; letter-spacing: .18em; text-transform: uppercase; color: #fff3c4; opacity: .85; padding-left: 3px; }
 
 /* ---------------------------------------------------------------- desktop */
 #desktop { position: fixed; inset: 0; }
@@ -149,6 +145,8 @@ body:not(.booting) #boot { opacity: 0; visibility: hidden; }
 .screen-corner.br { bottom: 0; background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - .5px), #000 var(--fillet)); }
 body.dock-hidden #dock { transform: translate3d(calc(-1 * var(--bar-w) - 30px), 0, 0); }
 body.locked #dock { opacity: 0; pointer-events: none; transform: translate3d(-30px, 0, 0); }
+#glance, #desktop-icons, #windows { transition: opacity var(--d-l) var(--ease), transform var(--d-l) var(--ease-emph); }
+body.locked #glance, body.locked #desktop-icons, body.locked #windows { opacity: 0; transform: scale(.97); pointer-events: none; }
 #dock-apps { display: flex; flex-direction: column; gap: 2px; align-items: center; width: 100%; padding: 0 7px; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; min-height: 0; }
 #dock-apps::-webkit-scrollbar { display: none; }
 .dock-sep { width: 22px; height: 2px; border-radius: 2px; background: var(--outline-variant); margin: 4px 0; flex: none; }

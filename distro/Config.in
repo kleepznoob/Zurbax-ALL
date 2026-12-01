@@ -6,4 +6,5 @@ source "$BR2_EXTERNAL_ZURBAX_PATH/package/firefox-bin/Config.in"
 source "$BR2_EXTERNAL_ZURBAX_PATH/package/zurbax-shell/Config.in"
 source "$BR2_EXTERNAL_ZURBAX_PATH/package/zurbax-tools/Config.in"
 source "$BR2_EXTERNAL_ZURBAX_PATH/package/zurbax-fonts/Config.in"
+source "$BR2_EXTERNAL_ZURBAX_PATH/package/zurbax-sof-firmware/Config.in"
 endmenu

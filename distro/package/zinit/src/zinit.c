@@ -67,6 +67,12 @@ static void logmsg(const char *fmt, ...)
 	if (n > (int)sizeof(buf) - 2)
 		n = sizeof(buf) - 2;
 	buf[n++] = '\n';
+	/* Visible boot text on the screen, in Zurbax yellow. */
+	fd = open("/dev/console", O_WRONLY | O_NOCTTY | O_CLOEXEC | O_NONBLOCK);
+	if (fd >= 0) {
+		dprintf(fd, "\033[1;33m[ zinit ]\033[0m %.*s", n, buf);
+		close(fd);
+	}
 	fd = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
 	if (fd >= 0) {
 		/* "<6>" = KERN_INFO */

@@ -27,6 +27,7 @@
   const real = {
     real: true,
     sysinfo: () => api('sysinfo'),
+    dmesg: () => api('dmesg'),
     apps: () => api('apps'),
     launch: (id, args) => api('launch', { id, args: args || [] }),
     windows: () => api('windows'),
@@ -38,6 +39,7 @@
     wifiScan: () => api('wifi/scan'),
     wifiConnect: (ssid, pass) => api('wifi/connect', { ssid, pass }),
     wifiPower: (on) => api('wifi/power', { on: !!on }),
+    btPower: (on) => api('bluetooth/power', { on: !!on }),
     auth: (password) => api('auth', { password }),
     lock: (on) => api('lock', { on: !!on }).catch(() => {}),
     fs: {
@@ -99,6 +101,7 @@
         packages: Object.keys(Z.apps).length,
       };
     },
+    async dmesg() { return { lines: [] }; },
     async apps() { return simApps; },
     async launch(id) { throw new Error('Native apps run on the installed Zurbax OS'); },
     async windows() { return []; },
@@ -115,6 +118,7 @@
     },
     async wifiConnect(ssid) { return { ok: true, ssid }; },
     async wifiPower() {},
+    async btPower() {},
     async auth() { return { ok: true }; },
     async lock() {},
     fs: null, // the virtual file system (vfs.js) is used instead

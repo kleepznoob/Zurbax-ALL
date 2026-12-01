@@ -344,7 +344,7 @@
     // left column: toggles + sliders
     const tiles = el('div', { class: 'tiles' });
     tiles.appendChild(tile('wifi', 'wifi', 'Wi-Fi', (on) => on ? 'On' : 'Off', (on) => Z.host.wifiPower(on)));
-    tiles.appendChild(tile('bluetooth', 'bluetooth', 'Bluetooth', (on) => on ? 'On' : 'Off'));
+    tiles.appendChild(tile('bluetooth', 'bluetooth', 'Bluetooth', (on) => on ? 'On' : 'Off', (on) => Z.host.btPower(on).catch((e) => Z.notify({ title: 'Bluetooth', body: e.message, icon: 'bluetooth' }))));
     tiles.appendChild(tile(null, Z.isDark() ? 'moon' : 'sun', 'Dark theme', Z.isDark() ? 'On' : 'Off', null, Z.isDark(), () => S.set('dark', Z.isDark() ? 'light' : 'dark')));
     tiles.appendChild(tile('dnd', 'dnd', 'Do Not Disturb', (on) => on ? 'On' : 'Off'));
     tiles.appendChild(tile('nightLight', 'night', 'Night Light', (on) => on ? 'Warm' : 'Off'));
@@ -743,10 +743,10 @@
     }
     renderDock(); renderDesktopIcons(); saveNotifs(); renderWs();
     if (S.get('lockOnStart')) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
-    setTimeout(() => {
+    (Z.bootAnimation ? Z.bootAnimation().catch(() => {}) : Promise.resolve()).then(() => {
       body.classList.remove('booting');
       if (!S.get('welcomed')) setTimeout(() => { if (!body.classList.contains('locked')) Z.wm.open('welcome'); else { const once = () => { if (!body.classList.contains('locked')) { Z.wm.open('welcome'); clearInterval(iv); } }; const iv = setInterval(once, 400); } }, 500);
-    }, Z.host.real ? 600 : 1700);
+    });
   }
   boot();
 })();

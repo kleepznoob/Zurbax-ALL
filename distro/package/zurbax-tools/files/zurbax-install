@@ -165,7 +165,7 @@ insmod part_gpt
 insmod ext2
 search --no-floppy --fs-uuid --set=root $ROOT_UUID
 menuentry "Zurbax OS" {
-	linux /boot/vmlinuz root=PARTUUID=$ROOT_PARTUUID rootwait rw quiet loglevel=3 splash
+	linux /boot/vmlinuz root=PARTUUID=$ROOT_PARTUUID rootwait rw loglevel=6
 }
 menuentry "Zurbax OS (safe graphics)" {
 	linux /boot/vmlinuz root=PARTUUID=$ROOT_PARTUUID rootwait rw nomodeset zurbax.safe
