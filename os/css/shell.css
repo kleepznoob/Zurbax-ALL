@@ -224,11 +224,6 @@ body.locked .hot, body.locked .bump { display: none; }
 .cc-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; }
 .cc-col { display: grid; gap: 8px; align-content: start; }
 .cc-card { background: var(--sc2); border-radius: 20px; padding: 14px; }
-.np { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; }
-.np-art { --mh: 45; width: 44px; height: 44px; flex: none; border-radius: 14px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, hsl(var(--mh) 85% 55%), hsl(calc(var(--mh) + 60) 75% 45%)); transition: border-radius var(--d-m) var(--ease-spring); }
-.np-art.on { border-radius: 50%; animation: spin 8s linear infinite; }
-.np-txt { flex: 1; min-width: 0; } .np-txt b, .np-txt small { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .np-txt small { color: var(--on-surface-variant); }
-.np .np-play { background: var(--primary); color: var(--on-primary); }
 .cc-card h4 { margin: 0 0 10px; font-size: .8rem; font-weight: 600; color: var(--primary); display: flex; align-items: center; gap: 8px; }
 .cc-net { display: grid; gap: 2px; max-height: 190px; overflow: auto; }
 .cc-net button { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 12px; text-align: left; font-size: .88rem; }

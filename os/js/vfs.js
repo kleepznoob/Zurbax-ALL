@@ -16,7 +16,11 @@
       read: async (p) => (await h.read(p)).text,
       write: (p, t) => h.write(p, t),
       mkdir: (p) => h.mkdir(p),
-      remove: (p) => h.remove(p),
+      remove: (p, perm) => h.remove(p, perm),
+      copy: (p, to) => h.copy(p, to),
+      restore: (p) => h.restore(p),
+      emptyTrash: () => h.emptyTrash(),
+      trash: async () => (await h.home()).home + '/.local/share/Trash/files',
       rename: (p, to) => h.rename(p, to),
       open: (p) => h.open(p),
       join: (a, b) => (a.endsWith('/') ? a : a + '/') + b,
@@ -26,6 +30,7 @@
   }
 
   const HOME = '/home/zurbax';
+  const TRASH = HOME + '/.local/share/Trash/files';
   const now = () => Date.now();
   function seed() {
     const d = (children) => ({ dir: true, mtime: now(), children });
@@ -79,6 +84,13 @@
     return { dir: node(n.slice(0, i) || '/'), name: n.slice(i + 1) };
   }
   const fail = (msg) => { throw new Error(msg); };
+  function ensureDir(path) {
+    let n = root;
+    norm(path).split('/').filter(Boolean).forEach((part) => {
+      if (!n.children[part]) n.children[part] = { dir: true, mtime: now(), children: {} };
+      n = n.children[part];
+    });
+  }
   const validName = (n) => n && !/[\/\0]/.test(n) && n !== '.' && n !== '..';
 
   Z.fs = {
@@ -119,16 +131,42 @@
       dir.children[name] = { dir: true, mtime: now(), children: {} };
       save(); Z.emit('fs:change', norm(p));
     },
-    async remove(p) {
+    async remove(p, permanent) {
       const n = norm(p);
-      if (n === '/' || n === HOME) fail('Refusing to remove ' + n);
+      if (n === '/' || n === HOME || n === TRASH) fail('Refusing to remove ' + n);
       const { dir, name } = parent(n);
       if (!dir || !dir.children[name]) fail('No such file: ' + n);
-      delete dir.children[name]; save(); Z.emit('fs:change', n);
+      if (permanent || n.startsWith(TRASH + '/')) { delete dir.children[name]; save(); Z.emit('fs:change', n); return; }
+      ensureDir(TRASH);
+      const t = node(TRASH);
+      let dn = name, k = 1; while (t.children[dn]) dn = name + '.' + (++k);
+      const item = dir.children[name]; item.orig = n; item.mtime = now();
+      t.children[dn] = item; delete dir.children[name]; save(); Z.emit('fs:change', n);
+    },
+    async restore(p) {
+      const n = norm(p); const { dir, name } = parent(n);
+      if (!n.startsWith(TRASH + '/') || !dir || !dir.children[name]) fail('Not in the Trash');
+      const item = dir.children[name];
+      let dest = item.orig || (HOME + '/' + name), k = 1;
+      while (node(dest)) dest = (item.orig || HOME + '/' + name) + ' (' + (++k) + ')';
+      const pd = parent(dest); ensureDir(dest.slice(0, dest.lastIndexOf('/')) || '/');
+      delete item.orig; parent(dest).dir.children[pd.name] = item; delete dir.children[name]; save(); Z.emit('fs:change', dest);
+      return { path: dest };
+    },
+    async emptyTrash() { const t = node(TRASH); if (t) t.children = {}; save(); Z.emit('fs:change', TRASH); },
+    trash: async () => TRASH,
+    async copy(p, to) {
+      const a = node(p); if (!a) fail('No such file');
+      const b = parent(to);
+      if (!b.dir || !b.dir.dir) fail('Destination folder does not exist');
+      if (b.dir.children[b.name]) fail('Already exists: ' + b.name);
+      if (a.dir && (norm(to) + '/').startsWith(norm(p) + '/')) fail('Can’t copy a folder into itself');
+      b.dir.children[b.name] = JSON.parse(JSON.stringify(a)); save(); Z.emit('fs:change', norm(to));
     },
     async rename(p, to) {
       const a = parent(p); const b = parent(to);
       if (!a.dir || !a.dir.children[a.name]) fail('No such file');
+      if (a.dir.children[a.name].dir && (norm(to) + '/').startsWith(norm(p) + '/')) fail('Can’t move a folder into itself');
       if (!b.dir || !b.dir.dir) fail('Destination folder does not exist');
       if (!validName(b.name)) fail('Invalid name');
       if (b.dir.children[b.name]) fail('Already exists: ' + b.name);

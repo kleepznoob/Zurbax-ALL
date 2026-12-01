@@ -49,16 +49,14 @@
   }
   let lastGlance = '';
   function renderGlance(d, hh, mm) {
-    const wsum = Z.weather ? Z.weather.summary(Z.weather.cached()) : null;
-    const key = hh + mm + d.getDate() + (battery ? battery.percent : '') + (wsum ? wsum.t + wsum.d : '');
+    const key = hh + mm + d.getDate() + (battery ? battery.percent : '');
     if (key === lastGlance) return; lastGlance = key;
     const greet = d.getHours() < 5 ? 'Good night' : d.getHours() < 12 ? 'Good morning' : d.getHours() < 18 ? 'Good afternoon' : 'Good evening';
     const name = (S.get('userName') || '').split(' ')[0];
     $('#glance').innerHTML =
       `<div class="g-clock"><span class="h">${hh}</span><span class="m">${mm}</span></div>
        <div class="g-line">${Z.icon('sparkle', 18)}<span>${Z.esc(greet)}${name ? ', ' + Z.esc(name) : ''}</span></div>
-       <div class="g-sub">${Z.esc(d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}${battery ? ' · ' + battery.percent + '% battery' : ''}</div>
-       ${wsum ? `<div class="g-weather">${Z.icon(wsum.icon, 22)}<b>${Z.esc(wsum.t)}</b><span>${Z.esc(wsum.d)} · ${Z.esc(wsum.city)}</span></div>` : ''}`;
+       <div class="g-sub">${Z.esc(d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}${battery ? ' · ' + battery.percent + '% battery' : ''}</div>`;
   }
 
   /* ============================================================ status icons */
@@ -307,27 +305,8 @@
   });
 
   /* ============================================================ quick settings */
-  let ccTimer = 0, ccRaf = 0, npOff = null;
-  function nowPlaying() {
-    const M = Z.music, el = Z.el;
-    const card = el('div', { class: 'cc-card np' });
-    const draw = () => {
-      const t = M.track;
-      card.innerHTML = '';
-      card.append(
-        el('span', { class: 'np-art' + (M.playing ? ' on' : ''), style: { '--mh': t ? t.hue : 45 }, html: Z.icon('music', 20) }),
-        el('div', { class: 'np-txt' }, [el('b', { text: t ? t.title : 'Music' }), el('small', { text: t ? t.artist : 'Nothing playing' })]),
-        el('button', { class: 'icon-btn', 'aria-label': 'Previous', html: Z.icon('skipPrev', 20), onclick: () => M.prev() }),
-        el('button', { class: 'icon-btn np-play', 'aria-label': M.playing ? 'Pause' : 'Play', html: Z.icon(M.playing ? 'pause' : 'play', 20), onclick: () => (M.track ? M.toggle() : M.play(0)) }),
-        el('button', { class: 'icon-btn', 'aria-label': 'Next', html: Z.icon('skipNext', 20), onclick: () => M.next() }),
-      );
-    };
-    if (npOff) npOff();
-    npOff = Z.on('music', draw);
-    draw();
-    return card;
-  }
-  function stopCC() { clearInterval(ccTimer); cancelAnimationFrame(ccRaf); ccTimer = 0; ccRaf = 0; if (npOff) { npOff(); npOff = null; } }
+  let ccTimer = 0, ccRaf = 0;
+  function stopCC() { clearInterval(ccTimer); cancelAnimationFrame(ccRaf); ccTimer = 0; ccRaf = 0; }
   function renderQS() {
     stopCC();
     const qs = $('#qs');
@@ -370,8 +349,7 @@
     tiles.appendChild(tile('dnd', 'dnd', 'Do Not Disturb', (on) => on ? 'On' : 'Off'));
     tiles.appendChild(tile('nightLight', 'night', 'Night Light', (on) => on ? 'Warm' : 'Off'));
     tiles.appendChild(tile('airplane', 'plane', 'Airplane', (on) => on ? 'On' : 'Off'));
-    const np = Z.music ? nowPlaying() : null;
-    const left = el('div', { class: 'cc-col' }, [tiles, np,
+    const left = el('div', { class: 'cc-col' }, [tiles,
       slider('brightness', 'brightness', (v) => S.set('brightness', v)),
       slider(S.get('muted') ? 'mute' : 'volume', 'volume', (v) => { S.set('volume', v); S.set('muted', false); })]);
 
@@ -457,7 +435,7 @@
       Z.el('div', {}, [Z.el('div', { class: 'big', text: 'Notifications' })]),
       notifs.length ? Z.el('button', { class: 'btn text', text: 'Clear all', onclick: () => { notifs.length = 0; saveNotifs(); renderNotifs(); } }) : null,
     ]));
-    if (Z.miniMonth) box.appendChild(Z.miniMonth((k) => { hideOverlay(); Z.wm.open('calendar', { date: k }); }));
+    if (Z.miniMonth) box.appendChild(Z.miniMonth());
     const list = Z.el('div', { class: 'notif-list' });
     if (!notifs.length) list.appendChild(Z.el('div', { class: 'empty-note', html: Z.icon('bell', 36).replace('class="zi"', 'class="zi" style="margin:0 auto 10px;opacity:.5"') + 'No notifications' }));
     notifs.forEach((n) => list.appendChild(notifEl(n, (e) => {
@@ -701,6 +679,7 @@
         const r = await Z.host.events(after);
         for (const ev of r.events || []) {
           after = Math.max(after, ev.seq);
+          if (ev.type === 'apps') { await loadNativeApps(); renderDock(); continue; }
           if (ev.type === 'notify') { Z.notify({ title: ev.title || 'Notification', body: ev.body || '', icon: 'bell' }); continue; }
           if (ev.type !== 'shell') continue;
           if (ev.cmd === 'lock') lock();
@@ -765,7 +744,6 @@
       setInterval(pollBattery, 60000);
     }
     renderDock(); renderDesktopIcons(); saveNotifs(); renderWs();
-    if (Z.weather) { Z.on('weather', () => { lastGlance = ''; tick(); }); Z.weather.refresh(); setInterval(() => Z.weather.refresh(), 30 * 60000); }
     const firstRun = !S.get('welcomed');
     // First start: no lock screen, the setup screen takes over after the boot animation.
     if (S.get('lockOnStart') && !firstRun) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);

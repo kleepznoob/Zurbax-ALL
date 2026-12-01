@@ -11,7 +11,7 @@ export LIBSEAT_BACKEND=seatd
 export QT_QPA_PLATFORM=wayland
 export GDK_BACKEND=wayland,x11
 export XCURSOR_THEME=Adwaita XCURSOR_SIZE=24
-export WINEDEBUG=-all
+export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/exports/share:/usr/local/share:/usr/share"
 export LANG="${LANG:-en_US.UTF-8}"
 [ -d "$XDG_RUNTIME_DIR" ] || { echo "zurbax-session: $XDG_RUNTIME_DIR missing" >&2; exit 1; }
 cd "$HOME" || exit 1

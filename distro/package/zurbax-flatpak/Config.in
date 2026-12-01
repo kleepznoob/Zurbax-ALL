@@ -1,0 +1,16 @@
+config BR2_PACKAGE_ZURBAX_FLATPAK
+	bool "zurbax-flatpak"
+	select BR2_PACKAGE_ZURBAX_OSTREE
+	select BR2_PACKAGE_ZURBAX_APPSTREAM
+	select BR2_PACKAGE_BUBBLEWRAP
+	select BR2_PACKAGE_XDG_DBUS_PROXY
+	select BR2_PACKAGE_LIBARCHIVE
+	select BR2_PACKAGE_LIBCURL
+	select BR2_PACKAGE_LIBXML2
+	select BR2_PACKAGE_JSON_GLIB
+	select BR2_PACKAGE_GDK_PIXBUF
+	select BR2_PACKAGE_LIBGPGME
+	select BR2_PACKAGE_LIBSECCOMP
+	select BR2_PACKAGE_CA_CERTIFICATES
+	help
+	  Flatpak: installs sandboxed apps from Flathub for the Zurbax Store.

@@ -48,7 +48,10 @@
       read: (path) => api('fs/read', { path }),
       write: (path, text) => api('fs/write', { path, text }),
       mkdir: (path) => api('fs/mkdir', { path }),
-      remove: (path) => api('fs/remove', { path }),
+      remove: (path, permanent) => api('fs/remove', { path, permanent: !!permanent }),
+      copy: (path, to) => api('fs/copy', { path, to }),
+      restore: (path) => api('fs/restore', { path }),
+      emptyTrash: () => api('fs/empty_trash', {}),
       rename: (path, to) => api('fs/rename', { path, to }),
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
@@ -62,6 +65,15 @@
       config: (name) => api('bridge/config', { name }),
     },
     care: (action) => api('care', { action }),
+    store: {
+      list: (kind) => api('store/list', { kind }),
+      search: (query) => api('store/search', { query }),
+      app: (id) => api('store/app', { id }),
+      installed: () => api('store/installed'),
+      job: (action, id) => api('store/job', { action, id }),
+      status: (id) => api('store/status?id=' + encodeURIComponent(id || '')),
+      launch: (id) => api('store/launch', { id }),
+    },
     claude: () => api('claude', {}),
     events: (after) => api('events?after=' + (after | 0)),
   };
@@ -139,6 +151,7 @@
       return {};
     },
     async claude() {},
+    store: null,
     async events() { return {}; },
   };
 
