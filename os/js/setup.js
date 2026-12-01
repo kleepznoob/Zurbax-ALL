@@ -44,7 +44,7 @@
               setTimeout(() => old.remove(), Z.dur(600) + 50);
             }, 1700);
             p.append(
-              el('div', { class: 'su-mark', html: '<svg viewBox="0 0 120 120" width="64" height="64"><path d="M36 36 H84 L36 84 H84" fill="none" stroke="currentColor" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
+              el('div', { class: 'su-mark', html: Z.logoSVG(112) }),
               word,
               el('p', { class: 'su-sub', text: 'Welcome to Zurbax OS. Let’s get you set up. It only takes a minute.' }),
               el('button', { class: 'btn filled big su-go', html: 'Get started ' + Z.icon('forward', 20), onclick: () => go(1) }),

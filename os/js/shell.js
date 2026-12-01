@@ -207,7 +207,7 @@
     const r = e.currentTarget && e.currentTarget.getBoundingClientRect ? e.currentTarget.getBoundingClientRect() : { right: e.clientX, top: e.clientY };
     showMenu(r.right + 12, r.top, items);
   }
-  $('#dock-launcher').innerHTML = '<svg viewBox="0 0 120 120" width="24" height="24" aria-hidden="true"><path d="M36 36 H84 L36 84 H84" fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  $('#dock-launcher').innerHTML = Z.logoSVG(30);
   $('#dock-launcher').title = 'Apps (Super)';
   // workspace dots
   const wsBox = $('#ws');

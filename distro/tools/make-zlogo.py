@@ -6,36 +6,34 @@ import json
 import os
 from PIL import Image, ImageDraw
 
-W, H = 30, 30          # pixels -> 30 columns x 15 text rows
+W, H = 36, 36          # pixels -> 36 columns x 18 text rows
 S = 16                 # supersampling
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STOPS = [(0.0, (255, 226, 92)), (0.5, (255, 196, 36)), (1.0, (255, 146, 28))]
+RING = (236, 232, 222)
+ZCOL = (253, 188, 92)
+# The Zurbax logo (vector traced from the official artwork), 1640x1640 units.
+ZPTS = [(371, 309), (371, 591), (809, 591), (810, 596), (359, 1119), (359, 1332), (1261, 1332), (1261, 1050), (831, 1049),
+        (831, 1044), (910, 949), (963, 787), (820, 683), (997, 682), (1052, 514), (1106, 680), (1131, 682), (1246, 543), (1246, 309)]
 
-
-def grad(t):
-    for (a, ca), (b, cb) in zip(STOPS, STOPS[1:]):
-        if t <= b:
-            k = (t - a) / (b - a)
-            return tuple(round(ca[i] + (cb[i] - ca[i]) * k) for i in range(3))
-    return STOPS[-1][1]
-
-
-big = Image.new("L", (W * S, H * S), 0)
-d = ImageDraw.Draw(big)
-pad = 0.5 * S
-d.rounded_rectangle([pad, pad, W * S - pad, H * S - pad], radius=9 * S, fill=255)      # squircle badge
-stroke = int(3.6 * S)
-m = 8.2 * S
-pts = [(m, m), (W * S - m, m), (m, H * S - m), (W * S - m, H * S - m)]                   # the Z
-d.line(pts, fill=0, width=stroke, joint="curve")
-mask = big.resize((W, H), Image.LANCZOS)
+big_ring = Image.new("L", (W * S, H * S), 0)
+big_z = Image.new("L", (W * S, H * S), 0)
+k = W * S / 1640
+dr = ImageDraw.Draw(big_ring)
+r_out, r_in = (759 + 50) * k, (759 - 50) * k
+c = 820 * k
+dr.ellipse([c - r_out, c - r_out, c + r_out, c + r_out], fill=255)
+dr.ellipse([c - r_in, c - r_in, c + r_in, c + r_in], fill=0)
+ImageDraw.Draw(big_z).polygon([(x * k, y * k) for x, y in ZPTS], fill=255)
+ring = big_ring.resize((W, H), Image.LANCZOS)
+zmask = big_z.resize((W, H), Image.LANCZOS)
 
 
 def px(x, y):
-    a = mask.getpixel((x, y))
-    if a < 110:
-        return None
-    return grad((x + y) / (W + H - 2))
+    if zmask.getpixel((x, y)) >= 110:
+        return ZCOL
+    if ring.getpixel((x, y)) >= 110:
+        return RING
+    return None
 
 
 rows = []

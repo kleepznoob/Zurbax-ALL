@@ -180,7 +180,7 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 .dots { display: flex; gap: 6px; }
 .dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--outline-variant); transition: width var(--d-m) var(--ease-spring), background var(--d-m); }
 .dots i.on { width: 22px; background: var(--primary); }
-.hero-mark { width: 96px; height: 96px; border-radius: 32px; display: grid; place-items: center; background: linear-gradient(135deg, var(--primary), var(--tertiary)); color: var(--on-primary); }
+.hero-mark { width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); color: var(--on-surface); }
 
 @media (max-width: 700px) {
   .set-nav { width: 70px; padding: 6px; }
@@ -214,7 +214,7 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 .su-page > .su-burst { animation: none; }
 .su-title { margin: 0; font-size: clamp(2rem, 4.5vw, 3rem); font-weight: 500; letter-spacing: -.02em; font-variation-settings: 'ROND' 100; }
 .su-sub { margin: 0 0 10px; color: var(--on-surface-variant); max-width: 560px; line-height: 1.55; font-size: 1.05rem; }
-.su-mark { width: 104px; height: 104px; border-radius: 34px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); animation: su-mark calc(1200ms * var(--speed)) var(--ease-spring) both !important; box-shadow: 0 20px 60px -15px color-mix(in srgb, var(--primary) 70%, transparent); }
+.su-mark { width: 112px; height: 112px; border-radius: 50%; display: grid; place-items: center; color: var(--on-surface); animation: su-mark calc(1200ms * var(--speed)) var(--ease-spring) both !important; filter: drop-shadow(0 18px 40px color-mix(in srgb, #FDBC5C 45%, transparent)); }
 @keyframes su-mark { from { transform: rotate(-200deg) scale(.2); opacity: 0; border-radius: 52px; } }
 .su-hello { position: relative; overflow: hidden; height: 1.25em; width: 100%; font-size: clamp(4rem, 12vw, 8.5rem); font-weight: 500; letter-spacing: -.03em; line-height: 1.1; font-variation-settings: 'ROND' 100; }
 .su-hello span { position: absolute; left: 0; right: 0; transition: transform calc(600ms * var(--speed)) var(--ease-emph), opacity calc(500ms * var(--speed)) var(--ease), filter calc(500ms * var(--speed)); }

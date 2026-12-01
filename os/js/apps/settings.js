@@ -268,7 +268,7 @@
 
     async about(page) {
       page.appendChild(el('div', { class: 'about-hero' }, [
-        el('div', { class: 'hero-mark', html: '<svg viewBox="0 0 120 120" width="56" height="56"><path d="M38 38 H82 L38 82 H82" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
+        el('div', { class: 'hero-mark', html: Z.logoSVG(72) }),
         el('div', {}, [el('div', { class: 'big', text: 'Zurbax OS' }), el('div', { text: 'Version ' + Z.version + (Z.host.real ? '' : ' · web preview') })]),
       ]));
       const kv = el('dl', { class: 'kv card', style: { marginTop: '12px' } });

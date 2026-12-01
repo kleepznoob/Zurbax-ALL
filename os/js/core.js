@@ -261,6 +261,17 @@
     return `<svg class="zi" viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${P[name] || P.window}</svg>`;
   };
   Z.hasIcon = (n) => !!P[n];
+  // The Zurbax logo: ring (follows the text colour, so it works on light and dark)
+  // with the yellow-orange Z and its star cut-out.
+  const LOGO_Z = 'M371 309 L371 591 L809 591 L810 596 L359 1119 L359 1332 L1261 1332 L1261 1050 L831 1049 L831 1044 L910 949 L963 787 L820 683 L997 682 L1052 514 L1106 680 L1131 682 L1246 543 L1246 309 Z';
+  Z.logoSVG = function (size, opts) {
+    const o = opts || {};
+    const ring = o.ring || 'currentColor';
+    return `<svg class="zlogo" viewBox="0 0 1640 1640" width="${size}" height="${size}" aria-hidden="true">` +
+      (o.fill ? `<circle cx="820" cy="820" r="800" fill="${o.fill}"/>` : '') +
+      (o.noRing ? '' : `<circle cx="820" cy="820" r="759" fill="none" stroke="${ring}" stroke-width="100"/>`) +
+      `<path d="${LOGO_Z}" fill="${o.z || '#FDBC5C'}"/></svg>`;
+  };
 
   /* ------------------------------------------------------------- helpers */
   Z.el = function (tag, attrs, children) {

@@ -15,7 +15,7 @@
       win.body.appendChild(el('div', { class: 'welcome' }, [stage, el('div', { class: 'welcome-foot' }, [dots, el('div', { class: 'spacer' }), back, next])]));
       const seg = (key, opts) => { const s = el('div', { class: 'seg' }); opts.forEach(([v, l]) => { const b = el('button', { class: S.get(key) === v ? 'on' : '', text: l, onclick: () => { S.set(key, v); s.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); } }); s.appendChild(b); }); return s; };
       const steps = [
-        () => [el('div', { class: 'hero-mark', html: '<svg viewBox="0 0 120 120" width="56" height="56"><path d="M38 38 H82 L38 82 H82" fill="none" stroke="currentColor" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
+        () => [el('div', { class: 'hero-mark', html: Z.logoSVG(72) }),
           el('h1', { text: 'Welcome to Zurbax' }), el('p', { text: 'A calm, smooth operating system. Firefox and helpful apps are built in. Let’s make it yours. It takes 20 seconds.' })],
         () => {
           const name = el('input', { class: 'field', value: S.get('userName') === 'Zurbax User' ? '' : S.get('userName'), placeholder: 'Your first name', style: { maxWidth: '320px' }, 'aria-label': 'Your name' });
