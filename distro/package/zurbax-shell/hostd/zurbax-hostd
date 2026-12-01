@@ -742,6 +742,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if not self.api_ok():
                 return self.send(403, {"error": "forbidden"})
             return self.dispatch(ROUTES_GET, u.path[5:], urllib.parse.parse_qs(u.query))
+        if u.path == "/media":
+            return self.media(urllib.parse.parse_qs(u.query))
         if u.path == "/icon":
             return self.icon(urllib.parse.parse_qs(u.query).get("path", [""])[0])
         return self.static(u.path)
@@ -786,6 +788,55 @@ class Handler(http.server.BaseHTTPRequestHandler):
         with open(p, "rb") as f:
             return self.send(200, f.read(), MIME[ext], {"Cache-Control": "max-age=86400"})
 
+    MEDIA_TYPES = {".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".flac": "audio/flac",
+                   ".wav": "audio/wav", ".m4a": "audio/mp4", ".aac": "audio/aac", ".png": "image/png", ".jpg": "image/jpeg",
+                   ".jpeg": "image/jpeg", ".gif": "image/gif", ".webp": "image/webp", ".bmp": "image/bmp", ".svg": "image/svg+xml"}
+
+    def media(self, q):
+        """Music/Photos: stream a media file from the user's home folder.
+        <audio>/<img> can't send headers, so the token comes in the query."""
+        t = (q.get("t") or [""])[0]
+        if not hmac.compare_digest(t.encode(), TOKEN.encode()):
+            return self.send(403, {"error": "forbidden"})
+        try:
+            p = in_home((q.get("path") or [""])[0])
+        except ApiError as e:
+            return self.send(e.code, {"error": str(e)})
+        ctype = self.MEDIA_TYPES.get(os.path.splitext(p)[1].lower())
+        if not ctype or not os.path.isfile(p):
+            return self.send(404, {"error": "not a media file"})
+        size = os.path.getsize(p)
+        start, end = 0, size - 1
+        rng = self.headers.get("Range", "")
+        m = re.match(r"bytes=(\d*)-(\d*)$", rng)
+        if m and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start = int(m.group(1))
+                end = int(m.group(2)) if m.group(2) else size - 1
+            else:
+                start = max(0, size - int(m.group(2)))
+            end = min(end, size - 1)
+            if start > end:
+                return self.send(416, b"", "text/plain")
+        length = end - start + 1
+        self.send_response(206 if m else 200)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(length))
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        if m:
+            self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.end_headers()
+        with open(p, "rb") as f:
+            f.seek(start)
+            left = length
+            while left > 0:
+                chunk = f.read(min(65536, left))
+                if not chunk:
+                    break
+                self.wfile.write(chunk)
+                left -= len(chunk)
+
     def static(self, path):
         if path in ("", "/"):
             path = "/index.html"
@@ -799,7 +850,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             meta = ('<meta name="zurbax-host" content="%s">' % TOKEN).encode()
             data = data.replace(b"<head>", b"<head>\n" + meta, 1)
             csp = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; "
-                   "script-src 'self'; connect-src 'self'; frame-src https: http:; font-src 'self'")
+                   "script-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; media-src 'self' blob:; frame-src https: http:; font-src 'self'")
             return self.send(200, data, MIME[".html"], {"Content-Security-Policy": csp})
         return self.send(200, data, MIME.get(os.path.splitext(p)[1], "application/octet-stream"))
 

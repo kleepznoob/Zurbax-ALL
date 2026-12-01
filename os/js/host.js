@@ -25,6 +25,7 @@
   }
 
   const real = {
+    mediaUrl: (path) => '/media?t=' + encodeURIComponent(token) + '&path=' + encodeURIComponent(path),
     real: true,
     sysinfo: () => api('sysinfo'),
     dmesg: () => api('dmesg'),
@@ -70,6 +71,7 @@
   const simApps = [];
   const sim = {
     real: false,
+    mediaUrl: () => null,
     async sysinfo() {
       const ua = navigator.userAgent;
       const mem = performance && performance.memory;
