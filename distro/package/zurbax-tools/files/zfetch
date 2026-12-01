@@ -5,7 +5,7 @@ set -u
 LC_ALL=C
 
 c() { [ -t 1 ] && printf '\033[%sm' "$1"; }
-R=$(c 0); B=$(c 1); P=$(c '38;5;141'); A=$(c '38;5;111'); D=$(c '38;5;244')
+R=$(c 0); B=$(c 1); P=$(c '38;5;220'); A=$(c '38;5;221'); D=$(c '38;5;244')
 
 osr() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" /etc/os-release 2>/dev/null | head -n1; }
 human() { awk -v b="$1" 'BEGIN{split("B KiB MiB GiB TiB",u," ");i=1;while(b>=1024&&i<5){b/=1024;i++};printf (i>1?"%.1f %s":"%d %s"),b,u[i]}'; }

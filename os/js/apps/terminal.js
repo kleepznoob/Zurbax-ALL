@@ -53,7 +53,7 @@
 
       async function zfetch() {
         const i = await Z.host.sysinfo();
-        const ac = 'c-acc c-b';
+        const ac = 'c-y c-b';
         const info = [
           `<span class="${ac}">${user}</span>@<span class="${ac}">${host}</span>`,
           '<span class="c-dim">' + '─'.repeat(22) + '</span>',

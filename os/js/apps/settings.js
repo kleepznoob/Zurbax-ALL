@@ -94,8 +94,8 @@
       page.appendChild(h3('Colours'));
       page.appendChild(list([switchRow('Colours from wallpaper', 'Pick the system accent from the wallpaper', 'seedFromWallpaper', () => sw.style.opacity = S.get('seedFromWallpaper') ? .4 : 1)]));
       const sw = el('div', { class: 'swatches', style: { padding: '14px 4px', opacity: S.get('seedFromWallpaper') ? .4 : 1, transition: 'opacity .3s' } });
-      [220, 265, 300, 345, 15, 40, 90, 140, 175, 195].forEach((h) => {
-        const b = el('button', { class: 'swatch' + (!S.get('seedFromWallpaper') && S.get('seedHue') === h ? ' on' : ''), 'aria-label': 'Hue ' + h, style: { background: `conic-gradient(hsl(${h} 70% 55%) 0 50%, hsl(${h + 10} 30% 75%) 0 75%, hsl(${h + 60} 45% 70%) 0)` } });
+      [48, 30, 15, 345, 300, 265, 220, 195, 160, 120].forEach((h) => {
+        const b = el('button', { title: h === 48 ? 'Zurbax yellow' : '', class: 'swatch' + (!S.get('seedFromWallpaper') && S.get('seedHue') === h ? ' on' : ''), 'aria-label': 'Hue ' + h, style: { background: `conic-gradient(hsl(${h} 70% 55%) 0 50%, hsl(${h + 10} 30% 75%) 0 75%, hsl(${h + 60} 45% 70%) 0)` } });
         b.addEventListener('click', () => { S.set('seedFromWallpaper', false); S.set('seedHue', h); sw.style.opacity = 1; sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b)); });
         sw.appendChild(b);
       });

@@ -92,9 +92,9 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 :root[data-theme="light"] .term { background: #0f1117; }
 .term .line { white-space: pre-wrap; word-break: break-word; min-height: 1.45em; }
 .term .in-line { display: flex; }
-.term .in-line input { flex: 1; background: none; border: 0; outline: 0; color: inherit; font: inherit; padding: 0; caret-color: #8ab4ff; }
-.term .p-user { color: #8ab4ff; font-weight: 700; }
-.term .p-path { color: #c58af9; font-weight: 700; }
+.term .in-line input { flex: 1; background: none; border: 0; outline: 0; color: inherit; font: inherit; padding: 0; caret-color: #ffd84a; }
+.term .p-user { color: #ffd84a; font-weight: 700; }
+.term .p-path { color: #ff9f1c; font-weight: 700; }
 .term .c-ok { color: #81c995; } .term .c-err { color: #f28b82; } .term .c-dim { color: #80868b; }
 .term .c-acc { color: #8ab4ff; } .term .c-y { color: #fdd663; } .term .c-p { color: #c58af9; } .term .c-c { color: #78d9ec; }
 .term .c-b { font-weight: 700; }

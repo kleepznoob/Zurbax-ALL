@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw
 W, H = 30, 30          # pixels -> 30 columns x 15 text rows
 S = 16                 # supersampling
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-STOPS = [(0.0, (138, 180, 255)), (0.5, (197, 138, 249)), (1.0, (244, 143, 177))]
+STOPS = [(0.0, (255, 226, 92)), (0.5, (255, 196, 36)), (1.0, (255, 146, 28))]
 
 
 def grad(t):

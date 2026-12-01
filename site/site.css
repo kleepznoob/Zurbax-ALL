@@ -1,11 +1,11 @@
 /* Zurbax ALL - website styles (Material 3 expressive, Pixel-like) */
 @font-face { font-family: 'Zurbax Sans'; src: url('../os/fonts/GoogleSansFlex-latin.woff2') format('woff2'); font-weight: 100 1000; font-display: swap; }
 :root {
-  --h: 265;
+  --h: 46;
   --bg: hsl(var(--h) 30% 98%); --surface: #fff; --sc1: hsl(var(--h) 30% 96%); --sc2: hsl(var(--h) 24% 93%); --sc3: hsl(var(--h) 20% 90%);
   --on: hsl(var(--h) 14% 11%); --on-var: hsl(var(--h) 8% 32%); --outline: hsl(var(--h) 10% 80%);
-  --primary: hsl(var(--h) 55% 44%); --on-primary: #fff; --pc: hsl(var(--h) 85% 91%); --on-pc: hsl(var(--h) 60% 16%);
-  --tertiary: hsl(calc(var(--h) + 60) 50% 46%); --tc: hsl(calc(var(--h) + 60) 70% 90%); --on-tc: hsl(calc(var(--h) + 60) 50% 16%);
+  --primary: hsl(calc(var(--h) - 6) 90% 34%); --on-primary: #fff; --pc: hsl(var(--h) 100% 78%); --on-pc: hsl(calc(var(--h) - 10) 80% 12%);
+  --tertiary: hsl(calc(var(--h) - 22) 85% 42%); --tc: hsl(calc(var(--h) - 22) 95% 86%); --on-tc: hsl(calc(var(--h) - 22) 70% 14%);
   --sec-c: hsl(calc(var(--h) + 10) 35% 89%); --on-sec-c: hsl(calc(var(--h) + 10) 30% 15%);
   --ease: cubic-bezier(.2, 0, 0, 1); --spring: cubic-bezier(.34, 1.36, .64, 1); --emph: cubic-bezier(.05, .7, .1, 1);
   --shadow: 0 10px 40px -12px rgba(40, 20, 80, .25);
@@ -16,8 +16,8 @@
   :root {
     --bg: hsl(var(--h) 14% 7%); --surface: hsl(var(--h) 12% 10%); --sc1: hsl(var(--h) 12% 11%); --sc2: hsl(var(--h) 11% 14%); --sc3: hsl(var(--h) 10% 18%);
     --on: hsl(var(--h) 15% 91%); --on-var: hsl(var(--h) 10% 72%); --outline: hsl(var(--h) 8% 26%);
-    --primary: hsl(var(--h) 80% 82%); --on-primary: hsl(var(--h) 60% 18%); --pc: hsl(var(--h) 45% 30%); --on-pc: hsl(var(--h) 85% 92%);
-    --tertiary: hsl(calc(var(--h) + 60) 55% 80%); --tc: hsl(calc(var(--h) + 60) 30% 28%); --on-tc: hsl(calc(var(--h) + 60) 50% 92%);
+    --primary: hsl(var(--h) 98% 62%); --on-primary: hsl(calc(var(--h) - 10) 90% 10%); --pc: hsl(calc(var(--h) - 4) 70% 22%); --on-pc: hsl(var(--h) 100% 86%);
+    --tertiary: hsl(calc(var(--h) - 22) 90% 66%); --tc: hsl(calc(var(--h) - 22) 45% 24%); --on-tc: hsl(calc(var(--h) - 22) 90% 88%);
     --sec-c: hsl(calc(var(--h) + 10) 18% 26%); --on-sec-c: hsl(calc(var(--h) + 10) 30% 90%);
     --shadow: 0 10px 40px -12px rgba(0, 0, 0, .7);
     color-scheme: dark;
@@ -38,8 +38,8 @@ img { max-width: 100%; height: auto; display: block; }
 .bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .bg i { position: absolute; width: 70vmax; height: 70vmax; border-radius: 50%; opacity: .32; will-change: transform; }
 .bg .b1 { left: -25vmax; top: -30vmax; background: radial-gradient(closest-side, hsl(var(--h) 90% 70%), transparent); animation: d1 30s ease-in-out infinite alternate; }
-.bg .b2 { right: -30vmax; top: 0; background: radial-gradient(closest-side, hsl(330 90% 72%), transparent); animation: d2 38s ease-in-out infinite alternate; }
-.bg .b3 { left: 20vmax; top: 60vh; background: radial-gradient(closest-side, hsl(195 90% 65%), transparent); animation: d3 44s ease-in-out infinite alternate; }
+.bg .b2 { right: -30vmax; top: 0; background: radial-gradient(closest-side, hsl(28 95% 66%), transparent); animation: d2 38s ease-in-out infinite alternate; }
+.bg .b3 { left: 20vmax; top: 60vh; background: radial-gradient(closest-side, hsl(80 70% 60%), transparent); animation: d3 44s ease-in-out infinite alternate; }
 @keyframes d1 { to { transform: translate3d(10vmax, 8vmax, 0) scale(1.1); } }
 @keyframes d2 { to { transform: translate3d(-8vmax, 12vmax, 0) scale(.9); } }
 @keyframes d3 { to { transform: translate3d(6vmax, -10vmax, 0) scale(1.1); } }
@@ -72,7 +72,7 @@ img { max-width: 100%; height: auto; display: block; }
 .hero { max-width: 1180px; margin: 0 auto; padding: 72px 16px 40px; text-align: center; }
 .eyebrow { margin: 0 0 12px; color: var(--primary); font-weight: 600; letter-spacing: .04em; font-size: .95rem; }
 h1 { font-size: clamp(2.6rem, 7vw, 5.4rem); line-height: 1.02; margin: 0; font-weight: 500; letter-spacing: -.03em; font-variation-settings: 'ROND' 100; }
-.grad { background: linear-gradient(100deg, var(--primary), var(--tertiary) 50%, hsl(330 80% 60%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.grad { background: linear-gradient(100deg, hsl(48 100% 52%), hsl(36 100% 52%) 50%, hsl(20 100% 56%)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .lead { max-width: 680px; margin: 22px auto 0; font-size: clamp(1.02rem, 2vw, 1.2rem); color: var(--on-var); }
 .cta { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 34px; }
 .shot { margin: 56px auto 0; max-width: 1100px; perspective: 1600px; }
@@ -97,7 +97,7 @@ h3 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 600; }
 .f-icon { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--pc); color: var(--on-pc); margin-bottom: 18px; }
 .feature.tall .f-icon { background: var(--primary); color: var(--on-primary); }
 .f-icon svg { width: 26px; height: 26px; }
-.mini-ui { position: relative; margin-top: auto; height: 210px; border-radius: 20px; background: linear-gradient(150deg, hsl(var(--h) 60% 35%), hsl(330 60% 45%)); overflow: hidden; margin-top: 26px; }
+.mini-ui { position: relative; margin-top: auto; height: 210px; border-radius: 20px; background: linear-gradient(150deg, hsl(40 70% 30%), hsl(20 70% 35%)); overflow: hidden; margin-top: 26px; }
 .mini-ui .notch { position: absolute; top: 0; left: 50%; width: 90px; height: 16px; background: #000; border-radius: 0 0 12px 12px; transform: translateX(-50%) translateY(-100%); animation: notch 4s var(--spring) infinite; }
 @keyframes notch { 20%, 70% { transform: translateX(-50%) translateY(0); } 85%, 100% { transform: translateX(-50%) translateY(-100%); } }
 .mini-ui .bar { position: absolute; left: 8px; top: 8px; bottom: 8px; width: 22px; border-radius: 8px; background: rgba(0, 0, 0, .35); }

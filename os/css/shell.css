@@ -131,7 +131,8 @@ body:not(.booting) #boot { opacity: 0; visibility: hidden; }
 /* ------------------------------------------------------- left bar (taskbar) */
 /* Hyprland/waybar-style bar attached to the left screen edge. The desktop gets
    rounded "screen corners" where it meets the bar and the screen edges. */
-:root { --bar-w: 58px; --panel: var(--sc0); --fillet: 22px; }
+:root { --bar-w: 58px; --panel: var(--sc0); --fillet: 22px; --pf: 34px; }
+:root[data-theme="dark"] { --panel: #0b0a06; }
 #dock {
   position: fixed; left: 0; top: 0; bottom: 0; width: var(--bar-w); z-index: 6000;
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0;
@@ -194,11 +195,11 @@ body.locked .hot, body.locked .bump { display: none; }
 .bump.show { opacity: 1; pointer-events: auto; }
 .bump-in { display: flex; align-items: center; gap: 8px; font-size: .78rem; font-weight: 600; opacity: 0; transition: opacity var(--d-s) var(--ease) calc(80ms * var(--speed)); white-space: nowrap; }
 .bump.show .bump-in { opacity: .95; }
-.bump::before, .bump::after, .att::before, .att::after { content: ''; position: absolute; width: var(--fillet); height: var(--fillet); pointer-events: none; }
-.bump-top { top: 0; left: 50%; width: 230px; height: 38px; border-radius: 0 0 22px 22px; transform: translate(-50%, -100%) scaleX(.4); transform-origin: 50% 0; }
+.bump::before, .bump::after, .cc::before, .cc::after, #side::before, #side::after { content: ''; position: absolute; width: var(--pf); height: var(--pf); pointer-events: none; }
+.bump-top { top: 0; left: 50%; width: 240px; height: 40px; border-radius: 0 0 24px 24px; transform: translate(-50%, -100%) scaleX(.4); transform-origin: 50% 0; }
 .bump-top.show { transform: translate(-50%, 0) scaleX(1); }
-.bump-top::before, .cc::before { top: 0; left: calc(-1 * var(--fillet)); background: radial-gradient(circle at 0 100%, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
-.bump-top::after, .cc::after { top: 0; right: calc(-1 * var(--fillet)); background: radial-gradient(circle at 100% 100%, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
+.bump-top::before, .cc::before { top: 0; left: calc(-1 * var(--pf)); background: radial-gradient(circle at 0 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
+.bump-top::after, .cc::after { top: 0; right: calc(-1 * var(--pf)); background: radial-gradient(circle at 100% 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
 .bump-corner { right: 0; bottom: 0; width: 74px; height: 74px; border-radius: 74px 0 0 0; transform: translate(100%, 100%); transform-origin: 100% 100%; }
 .bump-corner.show { transform: none; }
 .bump-corner .bump-in { margin: 18px 0 0 18px; }
@@ -206,15 +207,15 @@ body.locked .hot, body.locked .bump { display: none; }
 .bump-right { right: 0; top: 50%; width: 40px; height: 190px; border-radius: 22px 0 0 22px; transform: translate(100%, -50%) scaleY(.4); transform-origin: 100% 50%; }
 .bump-right.show { transform: translate(0, -50%) scaleY(1); }
 .bump-right .bump-in { writing-mode: vertical-rl; }
-.bump-right::before, #side::before { right: 0; top: calc(-1 * var(--fillet)); background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
-.bump-right::after, #side::after { right: 0; bottom: calc(-1 * var(--fillet)); background: radial-gradient(circle at 0 100%, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
+.bump-right::before, #side::before { right: 0; top: calc(-1 * var(--pf)); background: radial-gradient(circle at 0 0, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
+.bump-right::after, #side::after { right: 0; bottom: calc(-1 * var(--pf)); background: radial-gradient(circle at 0 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
 .bump:active { filter: brightness(1.4); }
 
 /* -------------------------------------- control center (attached to the top) */
 .cc {
   position: fixed; z-index: 7000; top: 0; left: 50%; width: min(760px, calc(100vw - 120px)); max-height: calc(100vh - 40px);
-  border-radius: 0 0 30px 30px; padding: 18px 18px 20px; background: var(--panel);
-  transform-origin: 50% 0; transform: translate3d(-50%, 0, 0) scale(.3, .05); opacity: 0; visibility: hidden;
+  border-radius: 0 0 34px 34px; padding: 18px 18px 20px; background: var(--panel);
+  transform-origin: 50% 0; transform: translate3d(-50%, 0, 0) scale(.32, .08); opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
 .cc-scroll { max-height: calc(100vh - 80px); overflow: auto; }
@@ -238,8 +239,8 @@ body.locked .hot, body.locked .bump { display: none; }
 /* ------------------------------------- Claude side panel (attached right) */
 #side {
   position: fixed; z-index: 6900; top: 6vh; right: 0; bottom: 6vh; width: min(460px, calc(100vw - 120px));
-  border-radius: 30px 0 0 30px; display: flex; flex-direction: column; background: var(--panel);
-  transform: translate3d(calc(100% + 30px), 0, 0) scaleY(.6); transform-origin: 100% 50%; visibility: hidden;
+  border-radius: 34px 0 0 34px; display: flex; flex-direction: column; background: var(--panel);
+  transform: scale(.09, .3); transform-origin: 100% 50%; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), visibility 0s linear var(--d-l);
 }
 #side.open { transform: none; visibility: visible; transition: transform var(--d-xl) var(--ease-spring); }
@@ -308,12 +309,12 @@ body.locked .hot, body.locked .bump { display: none; }
 
 #launcher {
   position: fixed; z-index: 7000; right: 0; bottom: 0; width: min(700px, calc(100vw - 110px)); height: min(620px, calc(100vh - 60px));
-  border-radius: 30px 0 0 0; background: var(--panel);
+  border-radius: 34px 0 0 0; background: var(--panel);
   transform: scale(.12); transform-origin: 100% 100%; opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
-#launcher::before { content: ''; position: absolute; right: 0; top: calc(-1 * var(--fillet)); width: var(--fillet); height: var(--fillet); background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
-#launcher::after { content: ''; position: absolute; bottom: 0; left: calc(-1 * var(--fillet)); width: var(--fillet); height: var(--fillet); background: radial-gradient(circle at 0 0, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
+#launcher::before { content: ''; position: absolute; right: 0; top: calc(-1 * var(--pf)); width: var(--pf); height: var(--pf); background: radial-gradient(circle at 0 0, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
+#launcher::after { content: ''; position: absolute; bottom: 0; left: calc(-1 * var(--pf)); width: var(--pf); height: var(--pf); background: radial-gradient(circle at 0 0, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
 #launcher.open { transform: none; opacity: 1; visibility: visible; transition: transform var(--d-xl) var(--ease-spring), opacity var(--d-xs) var(--ease); }
 .launcher-inner { height: 100%; display: flex; flex-direction: column; padding: 20px 20px 8px; }
 .search-pill { display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 20px; border-radius: var(--r-full); background: var(--sc3); color: var(--on-surface-variant); flex: none; }
@@ -342,9 +343,9 @@ body.locked .hot, body.locked .bump { display: none; }
   transform: translate3d(0, -16px, 0) scale(.97); opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
-.shade.left { right: auto; top: auto; bottom: 0; left: var(--bar-w); border-radius: 0 30px 0 0; background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; transform-origin: 0 100%; transform: scale(.2); max-height: calc(100vh - 60px); }
+.shade.left { right: auto; top: auto; bottom: 0; left: var(--bar-w); border-radius: 0 34px 0 0; background: var(--panel); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: none; transform-origin: 0 100%; transform: scale(.2); max-height: calc(100vh - 60px); }
 .shade.left.open { transition: transform var(--d-xl) var(--ease-spring), opacity var(--d-xs) var(--ease); }
-#notifs::before { content: ''; position: absolute; left: 0; top: calc(-1 * var(--fillet)); width: var(--fillet); height: var(--fillet); background: radial-gradient(circle at 100% 0, transparent calc(var(--fillet) - .5px), var(--panel) var(--fillet)); }
+#notifs::before { content: ''; position: absolute; left: 0; top: calc(-1 * var(--pf)); width: var(--pf); height: var(--pf); background: radial-gradient(circle at 100% 0, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
 #notifs { overflow: visible; }
 #notifs .notif-list { max-height: calc(100vh - 170px); overflow: auto; }
 .shade.open { transform: none; opacity: 1; visibility: visible; transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease); }

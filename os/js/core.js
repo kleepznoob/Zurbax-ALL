@@ -38,8 +38,8 @@
   const DEFAULTS = {
     dark: 'auto',          // 'auto' | 'light' | 'dark'
     wallpaper: 0,
-    seedFromWallpaper: true,
-    seedHue: 220,
+    seedFromWallpaper: false,
+    seedHue: 48,          // Zurbax yellow
     accentChroma: 1,       // 0.6 muted .. 1.3 vivid
     animSpeed: 1,          // 0 = off, .5 fast, 1 normal, 1.5 relaxed
     liveWallpaper: true,
@@ -142,6 +142,22 @@
       outline: hsl(h, 6, hc ? 30 : 48), outlineVariant: hsl(h, 10, 80),
       error: '#ba1a1a', onError: '#ffffff', scrim: 'rgba(0,0,0,.32)', shadow: 'rgba(20,20,40,.18)',
     };
+    // Yellow/amber seeds need their own tones: pure HSL yellow is either washed
+    // out (dark theme) or unreadable as text on white (light theme).
+    const hn = ((h % 360) + 360) % 360;
+    if (hn >= 35 && hn <= 70) {
+      Object.assign(t, dark ? {
+        primary: hsl(h, 98 * c, 62), onPrimary: hsl(h - 10, 90, 10),
+        primaryContainer: hsl(h - 4, 70 * c, 22), onPrimaryContainer: hsl(h, 100, 86),
+        secondary: hsl(h, 30, 76), secondaryContainer: hsl(h - 6, 22, 22), onSecondaryContainer: hsl(h, 60, 88),
+        tertiary: hsl(h - 22, 90 * c, 68), tertiaryContainer: hsl(h - 22, 45, 24), onTertiaryContainer: hsl(h - 22, 90, 88),
+      } : {
+        primary: hsl(h - 6, 90 * c, 34), onPrimary: '#ffffff',
+        primaryContainer: hsl(h, 100, 72), onPrimaryContainer: hsl(h - 10, 80, 12),
+        secondaryContainer: hsl(h, 70, 88), onSecondaryContainer: hsl(h - 10, 50, 14),
+        tertiary: hsl(h - 22, 80 * c, 40), tertiaryContainer: hsl(h - 22, 95, 86), onTertiaryContainer: hsl(h - 22, 70, 14),
+      });
+    }
     const r = document.documentElement.style;
     Object.keys(t).forEach((k) => r.setProperty('--' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()), t[k]));
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
