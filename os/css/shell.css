@@ -102,6 +102,7 @@ body.wp-photo.live-wp #wallpaper .photo { animation: kenburns 60s ease-in-out in
 /* ------------------------------------------------------------------- boot */
 #boot { position: fixed; inset: 0; z-index: 9000; background: #000; transition: opacity var(--d-xl) var(--ease), visibility 0s linear var(--d-xl); }
 body:not(.booting) #boot { opacity: 0; visibility: hidden; }
+#boot.instant { transition: none; }
 #boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .boot-label { position: absolute; left: 40px; bottom: 34px; display: grid; gap: 2px; color: #ffd84a; opacity: 0; transform: translateY(14px); transition: opacity calc(700ms * var(--speed)) var(--ease), transform calc(900ms * var(--speed)) var(--ease-emph); text-shadow: 0 0 24px rgba(255, 196, 36, .45); }
 .boot-label.show { opacity: 1; transform: none; }

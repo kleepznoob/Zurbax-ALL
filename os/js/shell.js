@@ -9,7 +9,7 @@
 
   /* ============================================================ wallpaper */
   function applyWallpaper() {
-    const w = Z.wallpapers[S.get('wallpaper')] || Z.wallpapers[0];
+    const w = Z.currentWallpaper();
     const st = $('#wallpaper').style;
     st.setProperty('--wp-a', w.bg[0]); st.setProperty('--wp-b', w.bg[1]);
     st.setProperty('--wp-1', w.blobs[0]); st.setProperty('--wp-2', w.blobs[1]); st.setProperty('--wp-3', w.blobs[2]);
@@ -742,10 +742,13 @@
       setInterval(pollBattery, 60000);
     }
     renderDock(); renderDesktopIcons(); saveNotifs(); renderWs();
-    if (S.get('lockOnStart')) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
+    const firstRun = !S.get('welcomed');
+    // First start: no lock screen, the setup screen takes over after the boot animation.
+    if (S.get('lockOnStart') && !firstRun) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
+    if (firstRun) body.classList.add('in-setup');
     (Z.bootAnimation ? Z.bootAnimation().catch(() => {}) : Promise.resolve()).then(() => {
+      if (firstRun && Z.setup) Z.setup.start();
       body.classList.remove('booting');
-      if (!S.get('welcomed')) setTimeout(() => { if (!body.classList.contains('locked')) Z.wm.open('welcome'); else { const once = () => { if (!body.classList.contains('locked')) { Z.wm.open('welcome'); clearInterval(iv); } }; const iv = setInterval(once, 400); } }, 500);
     });
   }
   boot();

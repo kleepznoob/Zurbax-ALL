@@ -107,11 +107,16 @@
     return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
   };
 
-  Z.seedHue = function () {
-    if (settings.seedFromWallpaper) {
-      const w = Z.wallpapers[settings.wallpaper] || Z.wallpapers[0];
-      return w.hue;
+  // The wallpaper in use: one of the built-in ones, or the user's own picture.
+  Z.currentWallpaper = function () {
+    if (settings.wallpaper === 'custom') {
+      const c = Z.store.get('customWallpaper', null);
+      if (c && c.img) return { name: 'Your picture', img: c.img, thumb: c.img, hue: c.hue || 45, bg: ['#111', '#222'], blobs: ['#333', '#333', '#333'] };
     }
+    return Z.wallpapers[settings.wallpaper] || Z.wallpapers[0];
+  };
+  Z.seedHue = function () {
+    if (settings.seedFromWallpaper) return Z.currentWallpaper().hue;
     return settings.seedHue;
   };
 

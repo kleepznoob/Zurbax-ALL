@@ -95,8 +95,7 @@
     const S = (ms) => ms * speed;
 
     // ---------------------------------------------------------------- phase 1: kernel log
-    const PH1 = S(1500), PH2 = S(3300), FADE = S(700);
-    const start = performance.now();
+    const PH1 = S(1500);
     let shown = [];
     const wrap = (l) => l.length > cols ? l.slice(0, cols) : l;
     function drawLog(n) {
@@ -161,12 +160,6 @@
       if (!word) initWord();
       const ws = p - 0.35;           // word starts forming shortly after the melt
       if (ws < 0) return;
-      // dark halo so the rain does not cross the word
-      const hA = Math.min(1, ws / 0.5);
-      const gx = LX + badge.w / 2, gy = (badge.top + badge.bot) / 2;
-      const rg = g.createRadialGradient(gx, gy, 10, gx, gy, badge.w * 0.75);
-      rg.addColorStop(0, 'rgba(0,0,0,' + 0.92 * hA + ')'); rg.addColorStop(0.7, 'rgba(0,0,0,' + 0.75 * hA + ')'); rg.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = rg; g.fillRect(LX - badge.w * 0.5, badge.top - wordH * 0.6, badge.w * 2, wordH * 2.2);
       let settled = 0;
       for (const c of word) {
         if (ws < c.delay) continue;
@@ -177,32 +170,33 @@
         if (Math.random() < 0.03) c.d = dig();
         g.drawImage(lsprite[c.d + (c.done ? (Math.random() < 0.08 ? 0 : 1) : 2)], c.tx, c.y, lcw, llh);
       }
-      const formed = settled / word.length;
-      // soft solid glow of the word behind its digits
-      if (formed > 0.3) {
-        g.save(); g.globalAlpha = Math.min(0.32, (formed - 0.3) * 0.6);
-        g.shadowColor = 'rgba(255, 196, 36, .9)'; g.shadowBlur = 16;
-        g.drawImage(wordMask, 0, 0, W, H); g.globalCompositeOperation = 'source-atop';
-        g.restore();
-      }
-      if (formed > 0.6) {
-        const a = Math.min(1, (formed - 0.6) / 0.4);
-        g.save();
-        g.globalAlpha = a;
-        g.shadowColor = 'rgba(255, 196, 36, .55)'; g.shadowBlur = 28;
-        // version: just small text under the word
-        g.shadowBlur = 8;
+      // version appears (no fade) once the word has formed
+      if (settled / word.length > 0.85) {
         g.font = `500 11px 'Zurbax Sans', system-ui, sans-serif`;
         g.fillStyle = '#ffd84a'; g.textBaseline = 'top';
         g.fillText('OS 1.0 · Chill', badge.x, badge.y + 4);
-        g.restore();
         g.font = font;
       }
     }
     let k = 1; // frame-time factor (1 = 60 fps) so motion speed is the same on any refresh rate
+    function drawRain(p, respawn) {
+      for (const d of drops) {
+        if (p < d.t || d.gone) continue;
+        d.y += d.v * k;
+        if (Math.random() < 0.08) d.digs[(Math.random() * d.digs.length) | 0] = dig();
+        for (let j = 0; j < d.len; j++) {
+          const y = d.y - j * lh;
+          if (y < -lh || y > H) continue;
+          const shade = j === 0 ? 0 : Math.min(5, 1 + Math.floor(j / d.len * 5));
+          g.drawImage(sprite[d.digs[j % d.digs.length] + shade], d.x, y, cw, lh);
+        }
+        if (d.y - d.len * lh > H) {
+          if (respawn) { d.y = -Math.random() * H * 0.3; d.v = (0.35 + Math.random() * 0.55) * lh; } else d.gone = true;
+        }
+      }
+    }
     function drawMelt(p) { // p: 0..1+ (seconds-ish progress through phase 2)
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-      // falling text
       for (const q of parts) {
         if (p < q.flip) {
           g.fillStyle = '#cfcac0'; g.fillText(q.ch, q.x, q.y);
@@ -213,38 +207,139 @@
           if (q.y < H) g.drawImage(sprite[q.d + Math.min(5, q.shade + (age * 3 | 0))], q.x, q.y, cw, lh);
         }
       }
-      // matrix rain pouring from the top
-      for (const d of drops) {
-        if (p < d.t) continue;
-        d.y += d.v * k;
-        if (Math.random() < 0.08) d.digs[(Math.random() * d.digs.length) | 0] = dig();
-        for (let k = 0; k < d.len; k++) {
-          const y = d.y - k * lh;
-          if (y < -lh || y > H) continue;
-          const shade = k === 0 ? 0 : Math.min(5, 1 + Math.floor(k / d.len * 5));
-          g.drawImage(sprite[d.digs[k % d.digs.length] + shade], d.x, y, cw, lh);
-        }
-        if (d.y - d.len * lh > H) { d.y = -Math.random() * H * 0.3; d.v = (0.35 + Math.random() * 0.55) * lh; }
-      }
+      drawRain(p, true);
       drawWord(p);
     }
 
+    // ---------------------------------------------------------------- phase 3: align into the wallpaper
+    // The rain lines up into a grid of digits coloured like the current wallpaper:
+    // one falling "head" per column leaves settled digits behind it.
+    const MC = 7, MR = 11;                       // mosaic cell size (px)
+    const mcols = Math.ceil(W / MC), mrows = Math.ceil(H / MR);
+    const mfont = `600 ${Math.round(MR * 0.92)}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`;
+    let mosaic = null, settledCv = null, sg = null, heads = null;
+    function initAlign() {
+      const small = document.createElement('canvas'); small.width = mcols; small.height = mrows;
+      paintWallpaper(small.getContext('2d'), mcols, mrows);
+      const px = small.getContext('2d').getImageData(0, 0, mcols, mrows).data;
+      mosaic = new Array(mcols * mrows);
+      for (let i = 0; i < mcols * mrows; i++) {
+        let r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2];
+        const lum = (r * 0.3 + gg * 0.59 + b * 0.11) / 255;
+        const lift = 1.55 + (1 - lum) * 0.6;          // keep dark areas readable as digits
+        r = Math.min(255, r * lift + 22); gg = Math.min(255, gg * lift + 18); b = Math.min(255, b * lift + 8);
+        mosaic[i] = { c: `rgb(${r | 0},${gg | 0},${b | 0})`, d: lum > 0.45 ? '1' : '0' };
+      }
+      settledCv = document.createElement('canvas'); settledCv.width = W * dpr; settledCv.height = H * dpr;
+      sg = settledCv.getContext('2d'); sg.scale(dpr, dpr); sg.fillStyle = '#000'; sg.fillRect(0, 0, W, H);
+      sg.font = mfont; sg.textBaseline = 'top';
+      heads = [];
+      for (let c = 0; c < mcols; c++) heads.push({ y: -Math.random() * H * 0.55, v: (0.75 + Math.random() * 0.6) * MR * 1.6, row: 0 });
+    }
+    function drawAlign() {
+      // settle cells the heads have passed (drawn once into an offscreen canvas)
+      for (let c = 0; c < mcols; c++) {
+        const h = heads[c];
+        h.y += h.v * k;
+        while (h.row < mrows && h.row * MR <= h.y) {
+          const m = mosaic[h.row * mcols + c];
+          sg.fillStyle = m.c; sg.fillText(m.d, c * MC, h.row * MR);
+          h.row++;
+        }
+      }
+      g.drawImage(settledCv, 0, 0, W, H);
+      g.font = mfont;
+      for (let c = 0; c < mcols; c++) {
+        const h = heads[c];
+        if (h.row >= mrows) continue;
+        for (let j = 0; j < 4; j++) {
+          const y = h.y - j * MR; if (y < -MR) break;
+          g.fillStyle = j === 0 ? '#fff7c2' : j === 1 ? '#ffd84a' : '#a87800';
+          g.fillText(Math.random() < 0.5 ? '0' : '1', c * MC, y);
+        }
+      }
+      g.font = font;
+      return heads.every((h) => h.row >= mrows);
+    }
+
+    // ---------------------------------------------------------------- phase 4: sweep into the real wallpaper
+    let wallCv = null;
+    function drawWipe(q) {            // q: 0..1
+      if (!wallCv) {
+        wallCv = document.createElement('canvas'); wallCv.width = W * dpr; wallCv.height = H * dpr;
+        const w = wallCv.getContext('2d'); w.scale(dpr, dpr); paintWallpaper(w, W, H);
+        w.fillStyle = 'rgba(0,0,0,.18)'; w.fillRect(0, 0, W, H);   // same dimming as the lock screen
+      }
+      const e = 1 - Math.pow(1 - q, 3);
+      const y = e * (H + 60);
+      g.drawImage(settledCv, 0, 0, W, H);
+      drawWord(9);
+      g.save(); g.beginPath(); g.rect(0, 0, W, y); g.clip(); g.drawImage(wallCv, 0, 0, W, H); g.restore();
+      // bright scan line of digits at the edge
+      g.font = mfont;
+      for (let c = 0; c < mcols; c += 1) {
+        g.fillStyle = Math.random() < 0.5 ? '#fff7c2' : '#ffd84a';
+        g.fillText(Math.random() < 0.5 ? '0' : '1', c * MC, y - MR);
+      }
+      g.font = font;
+    }
+
+    // Paint the current wallpaper exactly like the desktop does (photo or colour fields).
+    let wpImg = null;
+    function paintWallpaper(x, w, h) {
+      const wp = Z.currentWallpaper();
+      if (wp.img && wpImg && wpImg.complete && wpImg.naturalWidth) {
+        // matches #wallpaper .photo { inset: -2%; background: center/cover }
+        const bw = w * 1.04, bh = h * 1.04;
+        const sc = Math.max(bw / wpImg.naturalWidth, bh / wpImg.naturalHeight);
+        const dw = wpImg.naturalWidth * sc, dh = wpImg.naturalHeight * sc;
+        x.drawImage(wpImg, (w - dw) / 2, (h - dh) / 2, dw, dh);
+        return;
+      }
+      const ang = 160 * Math.PI / 180, len = Math.abs(w * Math.sin(ang)) + Math.abs(h * Math.cos(ang));
+      const cx = w / 2, cy = h / 2, dx = Math.sin(ang) * len / 2, dy = -Math.cos(ang) * len / 2;
+      const lg = x.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+      lg.addColorStop(0, wp.bg[0]); lg.addColorStop(1, wp.bg[1]);
+      x.fillStyle = lg; x.fillRect(0, 0, w, h);
+      const vm = Math.max(w, h) / 100;
+      [[15 * vm, 10 * vm, wp.blobs[0]], [w - 10 * vm, 40 * vm, wp.blobs[1]], [45 * vm, h, wp.blobs[2]]].forEach(([bx, by, col]) => {
+        const rg = x.createRadialGradient(bx, by, 0, bx, by, 35 * vm);
+        rg.addColorStop(0, col); rg.addColorStop(1, 'rgba(0,0,0,0)');
+        x.globalAlpha = 0.75; x.fillStyle = rg; x.fillRect(0, 0, w, h); x.globalAlpha = 1;
+      });
+    }
+    await new Promise((res) => {
+      const wp = Z.currentWallpaper();
+      if (!wp.img) return res();
+      wpImg = new Image(); wpImg.onload = res; wpImg.onerror = res; wpImg.src = wp.img;
+      setTimeout(res, 2500);
+    });
+
+    const PH2 = S(1500), WIPE = S(650);
+    const start = performance.now();
     return new Promise((resolve) => {
-      let labelShown = false, fading = false, last = start;
+      let last = start, phase = 1, t2 = 0, t3 = 0;
       function frame(now) {
         const t = now - start;
         k = Math.min(3, Math.max(0.25, (now - last) / 16.67)); last = now;
-        if (t < PH1) {
-          drawLog(Math.max(1, Math.floor(lines.length * Math.pow(t / PH1, 0.85))));
-        } else {
-          if (!parts) { drawLog(lines.length); initMelt(); }
-          const p = (t - PH1) / S(1000);
-          drawMelt(p);
-          void labelShown;
-          if (!fading && t > PH1 + PH2) { fading = true; resolve(); }
+        if (phase === 1) {
+          if (t < PH1) drawLog(Math.max(1, Math.floor(lines.length * Math.pow(t / PH1, 0.85))));
+          else { drawLog(lines.length); initMelt(); phase = 2; t2 = now; }
         }
-        if (t < PH1 + PH2 + FADE + 200) requestAnimationFrame(frame);
-        else { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
+        if (phase === 2) {
+          drawMelt((now - t2) / S(1000));
+          if (now - t2 > PH2) { initAlign(); phase = 3; }
+        } else if (phase === 3) {
+          const done = drawAlign();
+          drawRain(9, false);
+          drawWord(9);
+          if (done) { phase = 4; t3 = now; }
+        } else if (phase === 4) {
+          const q = Math.min(1, (now - t3) / WIPE);
+          drawWipe(q);
+          if (q >= 1) { boot.classList.add('instant'); resolve(); return; }
+        }
+        requestAnimationFrame(frame);
       }
       requestAnimationFrame(frame);
     });

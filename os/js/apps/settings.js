@@ -20,6 +20,56 @@
     ['about', 'About Zurbax OS', 'info'],
   ];
 
+  // ---------------------------------------------------------------- wallpaper picker (Settings + Setup)
+  // Downscale a picked image so it fits in storage, and find its main hue.
+  function loadPicture(file) {
+    return new Promise((resolve, reject) => {
+      if (!/^image\//.test(file.type)) return reject(new Error('Pick an image file'));
+      const url = URL.createObjectURL(file);
+      const im = new Image();
+      im.onload = () => {
+        const sc = Math.min(1, 1920 / im.naturalWidth, 1200 / im.naturalHeight);
+        const c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * sc); c.height = Math.round(im.naturalHeight * sc);
+        c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        const t = document.createElement('canvas'); t.width = 32; t.height = 18; t.getContext('2d').drawImage(c, 0, 0, 32, 18);
+        const d = t.getContext('2d').getImageData(0, 0, 32, 18).data; let r = 0, g = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; g += d[i + 1]; b += d[i + 2]; }
+        const mx = Math.max(r, g, b), mn = Math.min(r, g, b); let h = 0;
+        if (mx !== mn) h = mx === r ? (g - b) / (mx - mn) : mx === g ? 2 + (b - r) / (mx - mn) : 4 + (r - g) / (mx - mn);
+        resolve({ img: c.toDataURL('image/jpeg', 0.85), hue: Math.round((h * 60 + 360) % 360) });
+      };
+      im.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That image could not be opened')); };
+      im.src = url;
+    });
+  }
+  Z.wallpaperPicker = function (cols) {
+    const grid = el('div', { class: 'wp-grid', style: cols ? { gridTemplateColumns: 'repeat(' + cols + ', 1fr)' } : null });
+    const thumbBg = (w) => w.thumb ? `center/cover url("${w.thumb}")` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`;
+    const mark = (t) => grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t));
+    Z.wallpapers.forEach((w, i) => {
+      const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : '') + (w.light ? ' light' : ''), 'aria-label': w.name, style: { background: thumbBg(w) } }, [el('span', { text: w.name })]);
+      t.addEventListener('click', () => { S.set('wallpaper', i); mark(t); });
+      grid.appendChild(t);
+    });
+    const file = el('input', { type: 'file', accept: 'image/*', style: { display: 'none' } });
+    const custom = Z.store.get('customWallpaper', null);
+    const own = el('button', { class: 'wp-thumb own' + (S.get('wallpaper') === 'custom' ? ' on' : ''), 'aria-label': 'Use your own picture', style: custom ? { background: `center/cover url("${custom.img}")` } : null },
+      [el('div', { class: 'own-in', html: Z.icon('image', 26) + '<b>Your picture</b>' })]);
+    own.addEventListener('click', () => file.click());
+    file.addEventListener('change', async () => {
+      const f = file.files[0]; file.value = ''; if (!f) return;
+      try {
+        const pic = await loadPicture(f);
+        if (!Z.store.set('customWallpaper', pic)) throw new Error('The picture is too big to save. Try a smaller one.');
+        own.style.background = `center/cover url("${pic.img}")`;
+        S.set('wallpaper', -1); S.set('wallpaper', 'custom'); mark(own);
+      } catch (e) { Z.notify({ title: 'Couldn’t use that picture', body: e.message, icon: 'image' }); }
+    });
+    grid.appendChild(own); grid.appendChild(file);
+    return grid;
+  };
+
   // ---------------------------------------------------------------- helpers
   function switchRow(title, sub, key, onChange) {
     const sw = el('span', { class: 'switch' + (S.get(key) ? ' on' : ''), role: 'switch', 'aria-checked': String(!!S.get(key)) });
@@ -82,15 +132,7 @@
     },
 
     style(page) {
-      const grid = el('div', { class: 'wp-grid' });
-      Z.wallpapers.forEach((w, i) => {
-        const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : '') + (w.light ? ' light' : ''), 'aria-label': w.name, style: {
-          background: w.thumb ? `center/cover url("${w.thumb}")` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`,
-        } }, [el('span', { text: w.name })]);
-        t.addEventListener('click', () => { S.set('wallpaper', i); grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t)); });
-        grid.appendChild(t);
-      });
-      page.appendChild(grid);
+      page.appendChild(Z.wallpaperPicker());
       page.appendChild(h3('Colours'));
       page.appendChild(list([switchRow('Colours from wallpaper', 'Pick the system accent from the wallpaper', 'seedFromWallpaper', () => sw.style.opacity = S.get('seedFromWallpaper') ? .4 : 1)]));
       const sw = el('div', { class: 'swatches', style: { padding: '14px 4px', opacity: S.get('seedFromWallpaper') ? .4 : 1, transition: 'opacity .3s' } });
