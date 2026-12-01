@@ -95,7 +95,7 @@
     const S = (ms) => ms * speed;
 
     // ---------------------------------------------------------------- phase 1: kernel log
-    const PH1 = S(1500), PH2 = S(2600), FADE = S(700);
+    const PH1 = S(1500), PH2 = S(3300), FADE = S(700);
     const start = performance.now();
     let shown = [];
     const wrap = (l) => l.length > cols ? l.slice(0, cols) : l;
@@ -130,6 +130,85 @@
         if (Math.random() < 0.85) drops.push({ x: X0 + c * cw, y: -Math.random() * H * 1.2, v: (0.35 + Math.random() * 0.55) * lh, len: 8 + (Math.random() * 18 | 0), t: Math.random() * 0.5, digs: Array.from({ length: 30 }, dig) });
       }
     }
+    // "zurbax" made of digits: sample the word on a fine grid of digit cells.
+    const lfs = W < 700 ? 7 : 10, lcw = lfs * 0.62, llh = lfs * 1.02;
+    const wordH = Math.min(H * 0.34, W * 0.2, 300);
+    const LX = Math.max(24, W * 0.035), LBASE = H - Math.max(84, H * 0.1);
+    let word = null, badge = null, wordMask = null;
+    const lsprite = {};
+    ['0', '1'].forEach((d) => ['#fffbe0', '#ffe14d', '#ffc61a'].forEach((c, i) => {
+      const s = document.createElement('canvas'); s.width = Math.ceil(lcw * dpr) + 1; s.height = Math.ceil(llh * dpr) + 1;
+      const x = s.getContext('2d'); x.scale(dpr, dpr); x.font = `700 ${lfs}px ${getComputedStyle(document.documentElement).getPropertyValue('--mono') || 'monospace'}`; x.textBaseline = 'top'; x.fillStyle = c; x.fillText(d, 0, 0);
+      lsprite[d + i] = s;
+    }));
+    function initWord() {
+      const m = document.createElement('canvas'); m.width = W; m.height = H;
+      const x = m.getContext('2d');
+      x.font = `700 ${wordH}px 'Zurbax Sans', system-ui, sans-serif`; x.textBaseline = 'alphabetic'; x.fillStyle = '#ffc61a';
+      x.fillText('zurbax', LX, LBASE - wordH * 0.32);
+      const tw = x.measureText('zurbax').width;
+      const top = Math.max(0, LBASE - wordH * 1.15), bot = LBASE - wordH * 0.2;
+      const data = x.getImageData(0, 0, W, H).data;
+      word = [];
+      for (let y = top; y < bot; y += llh) for (let xx = LX; xx < LX + tw; xx += lcw) {
+        const i = ((Math.round(y + llh / 2) * W) + Math.round(xx + lcw / 2)) * 4;
+        if (data[i + 3] > 128) word.push({ tx: xx, ty: y, y: -Math.random() * H * 0.9 - 20, delay: Math.random() * 0.5 + (xx - LX) / tw * 0.35, d: dig(), v: 0, done: false });
+      }
+      badge = { x: LX + wordH * 0.04, y: LBASE - wordH * 0.12, w: tw, top, bot };
+      wordMask = m;
+    }
+    function drawWord(p) {
+      if (!word) initWord();
+      const ws = p - 0.35;           // word starts forming shortly after the melt
+      if (ws < 0) return;
+      // dark halo so the rain does not cross the word
+      const hA = Math.min(1, ws / 0.5);
+      const gx = LX + badge.w / 2, gy = (badge.top + badge.bot) / 2;
+      const rg = g.createRadialGradient(gx, gy, 10, gx, gy, badge.w * 0.75);
+      rg.addColorStop(0, 'rgba(0,0,0,' + 0.92 * hA + ')'); rg.addColorStop(0.7, 'rgba(0,0,0,' + 0.75 * hA + ')'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.fillRect(LX - badge.w * 0.5, badge.top - wordH * 0.6, badge.w * 2, wordH * 2.2);
+      let settled = 0;
+      for (const c of word) {
+        if (ws < c.delay) continue;
+        if (!c.done) {
+          c.v += 1.1 * k; c.y += c.v * k;
+          if (c.y >= c.ty) { c.y = c.ty; c.done = true; }
+        } else settled++;
+        if (Math.random() < 0.03) c.d = dig();
+        g.drawImage(lsprite[c.d + (c.done ? (Math.random() < 0.08 ? 0 : 1) : 2)], c.tx, c.y, lcw, llh);
+      }
+      const formed = settled / word.length;
+      // soft solid glow of the word behind its digits
+      if (formed > 0.3) {
+        g.save(); g.globalAlpha = Math.min(0.32, (formed - 0.3) * 0.6);
+        g.shadowColor = 'rgba(255, 196, 36, .9)'; g.shadowBlur = 40;
+        g.drawImage(wordMask, 0, 0, W, H); g.globalCompositeOperation = 'source-atop';
+        g.restore();
+      }
+      if (formed > 0.6) {
+        const a = Math.min(1, (formed - 0.6) / 0.4);
+        g.save();
+        g.globalAlpha = a;
+        g.shadowColor = 'rgba(255, 196, 36, .55)'; g.shadowBlur = 28;
+        // version badge: Z mark + "OS 1.0 · CHILL"
+        const bx = badge.x, by = badge.y + 18, bh = Math.max(34, wordH * 0.2);
+        const label = 'OS 1.0  ·  CHILL';
+        g.font = `600 ${Math.round(bh * 0.45)}px 'Zurbax Sans', system-ui, sans-serif`;
+        const lw = g.measureText(label).width + bh * 0.9 + bh * 1.1;
+        g.fillStyle = '#ffc61a';
+        g.beginPath(); g.roundRect ? g.roundRect(bx, by, lw, bh, bh / 2) : g.rect(bx, by, lw, bh); g.fill();
+        g.shadowBlur = 0;
+        // Z mark in the badge
+        const zs = bh * 0.42, zx = bx + bh * 0.35, zy = by + (bh - zs) / 2;
+        g.strokeStyle = '#1a1200'; g.lineWidth = Math.max(2.5, bh * 0.11); g.lineCap = 'round'; g.lineJoin = 'round';
+        g.beginPath(); g.moveTo(zx, zy); g.lineTo(zx + zs, zy); g.lineTo(zx, zy + zs); g.lineTo(zx + zs, zy + zs); g.stroke();
+        g.fillStyle = '#1a1200'; g.textBaseline = 'middle';
+        g.fillText(label, zx + zs + bh * 0.45, by + bh / 2 + 1);
+        g.textBaseline = 'top';
+        g.restore();
+        g.font = font;
+      }
+    }
     let k = 1; // frame-time factor (1 = 60 fps) so motion speed is the same on any refresh rate
     function drawMelt(p) { // p: 0..1+ (seconds-ish progress through phase 2)
       g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
@@ -157,6 +236,7 @@
         }
         if (d.y - d.len * lh > H) { d.y = -Math.random() * H * 0.3; d.v = (0.35 + Math.random() * 0.55) * lh; }
       }
+      drawWord(p);
     }
 
     return new Promise((resolve) => {
@@ -170,7 +250,7 @@
           if (!parts) { drawLog(lines.length); initMelt(); }
           const p = (t - PH1) / S(1000);
           drawMelt(p);
-          if (!labelShown && t > PH1 + S(250)) { labelShown = true; label.classList.add('show'); }
+          void labelShown;
           if (!fading && t > PH1 + PH2) { fading = true; resolve(); }
         }
         if (t < PH1 + PH2 + FADE + 200) requestAnimationFrame(frame);
