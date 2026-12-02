@@ -300,6 +300,7 @@
           window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up);
           if (raf) { cancelAnimationFrame(raf); apply(); }
           win.el.classList.remove('resizing');
+          win.pw = win.w; win.ph = win.h;   // the size the user chose
           Z.emit('wm:resize', win);
         };
         window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
@@ -316,8 +317,11 @@
         if (w.maximized) Object.assign(w, area());
         else if (w.snapped) Object.assign(w, snapGeom(w.snapped));
         else {
+          // Shrink to fit a smaller screen, but remember the chosen size so the
+          // window grows back when the screen does (console switch, new monitor).
           const a = area();
-          w.w = Math.min(w.w, a.w); w.h = Math.min(w.h, a.h);
+          if (w.pw == null) { w.pw = w.w; w.ph = w.h; }
+          w.w = Math.min(w.pw, a.w); w.h = Math.min(w.ph, a.h);
           w.x = Z.clamp(w.x, a.x, a.x + a.w - w.w); w.y = Z.clamp(w.y, a.y, a.y + a.h - Math.min(w.h, a.h));
         }
         place(w);
