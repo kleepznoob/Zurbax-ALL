@@ -36,6 +36,7 @@ ORIGIN = "http://127.0.0.1:%d" % PORT
 FLATPAK_USER = os.path.join(HOME, ".local/share/flatpak/exports/share")
 ICON_ROOTS = ["/usr/share/icons", "/usr/share/pixmaps", os.path.join(HOME, ".local/share/icons"),
               os.path.join(FLATPAK_USER, "icons"), "/var/lib/flatpak/exports/share/icons"]
+FLATPAK_APP_ROOTS = ["/var/lib/flatpak/app", os.path.join(HOME, ".local/share/flatpak/app")]
 APP_DIRS = ["/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
             os.path.join(FLATPAK_USER, "applications"), os.path.join(HOME, ".local/share/applications")]
 MAX_READ = 2 * 1024 * 1024
@@ -2075,7 +2076,10 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def icon(self, path):
         p = os.path.realpath(path)
-        if not any(p.startswith(os.path.realpath(r) + os.sep) for r in ICON_ROOTS) or not os.path.isfile(p):
+        # Flatpak's exported icons are symlinks into each app's own export/share/icons folder.
+        in_app_export = "/export/share/icons/" in p and any(
+            p.startswith(os.path.realpath(r) + os.sep) for r in FLATPAK_APP_ROOTS)
+        if not (in_app_export or any(p.startswith(os.path.realpath(r) + os.sep) for r in ICON_ROOTS)) or not os.path.isfile(p):
             return self.send(404, {"error": "no icon"})
         ext = os.path.splitext(p)[1]
         if ext not in (".png", ".svg"):
