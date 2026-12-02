@@ -450,11 +450,16 @@
     box.appendChild(list);
   }
   Z.on('notify', (n) => {
+    // { replaces: id } swaps out an earlier notice ("Extracting…" -> "Extracted")
+    if (n.replaces != null) {
+      const i = notifs.findIndex((x) => x.id === n.replaces); if (i >= 0) notifs.splice(i, 1);
+      document.querySelectorAll('#toasts > *').forEach((el) => { if (el.dataset.nid === String(n.replaces)) el.remove(); });
+    }
     notifs.unshift(n); if (notifs.length > 40) notifs.pop(); saveNotifs();
     if (S.get('dnd') || openOverlay === 'notifs') { if (openOverlay === 'notifs') renderNotifs(); return; }
     const priv = S.get('privateNotifs') && body.classList.contains('locked');
     const t = notifEl(priv ? Object.assign({}, n, { body: 'New notification' }) : n, () => dismiss());
-    t.classList.add('in');
+    t.classList.add('in'); t.dataset.nid = String(n.id);
     const box = $('#toasts'); box.prepend(t);
     while (box.children.length > 3) box.lastChild.remove();
     let gone = false;

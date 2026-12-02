@@ -20,7 +20,7 @@
     if (AUD_EXT.test(e.name)) return ['volume', 'Audio'];
     if (VID_EXT.test(e.name)) return ['play', 'Video'];
     if (TEXT_EXT.test(e.name)) return ['note', 'Text'];
-    if (ARC_EXT.test(e.name)) return ['storage', 'Archive'];
+    if (ARC_EXT.test(e.name)) return ['archive', 'Archive'];
     if (WIN_EXT.test(e.name)) return ['windowsApp', 'Windows program'];
     return ['file', (e.name.includes('.') ? e.name.split('.').pop().toUpperCase() + ' file' : 'File')];
   }
@@ -284,10 +284,12 @@
         if (WIN_EXT.test(e.name) && !choose) return Z.wm.open('bridge', { path: e.path });
         if (Z.fs.virtual) return Z.wm.open('notes', { path: e.path });
         const own = BUILTIN.filter((b) => b.re.test(e.name) && Z.apps[b.app]).map((b) => ({ id: 'zurbax-' + b.app, name: Z.apps[b.app].name, app: b.app }));
+        // archives: Files itself can unpack them (like Windows' "Extract all")
+        if (CAN_EXTRACT.test(e.name) && Z.host.real) own.unshift({ id: 'zurbax-extract', name: 'Extract here (Files)', app: 'files', extract: true });
         let h = { mime: null, apps: [], default: null };
         try { h = await Z.fs.handlers(e.path); } catch (er) { /* fall back to the built-in apps */ }
         const all = own.concat(h.apps);
-        const run = (a) => a.app ? Z.wm.open(a.app, { path: e.path })
+        const run = (a) => a.extract ? extract([e]) : a.app ? Z.wm.open(a.app, { path: e.path })
           : Z.fs.open(e.path, a.id).catch((er) => Z.notify({ title: 'Couldn’t open ' + e.name, body: er.message, icon: 'info' }));
         if (!choose) {
           const d = all.find((a) => a.id === h.default);
@@ -303,9 +305,9 @@
       }
       async function extract(items) {
         for (const e of items) {
-          toast('Extracting ' + e.name + '…');
-          try { const r = await Z.fs.extract(e.path); await go(cwd, true); const n = r.path.split('/').pop(); sel = new Set([r.path]); paintSel(); toast('Extracted to “' + n + '”'); }
-          catch (er) { toast('Couldn’t extract ' + e.name, er); }
+          const busy = toast('Extracting ' + e.name + '…');
+          try { const r = await Z.fs.extract(e.path); await go(cwd, true); const n = r.path.split('/').pop(); sel = new Set([r.path]); paintSel(); toast('Extracted to “' + n + '”', null, busy.id); }
+          catch (er) { toast('Couldn’t extract ' + e.name, er, busy.id); }
         }
       }
       async function compress(items) {
@@ -439,7 +441,7 @@
           if (!many && e.dir) items.push({ icon: 'window', label: 'Open in new window', fn: () => Z.wm.open('files', { path: e.path }) });
           if (!many && WIN_EXT.test(e.name)) items.push({ icon: 'windowsApp', label: 'Check with Bridge', fn: () => Z.wm.open('bridge', { path: e.path }) });
           if (Z.host.real && selected().some((x) => !x.dir && CAN_EXTRACT.test(x.name))) items.push({ icon: 'download', label: 'Extract here', fn: () => extract(selected().filter((x) => !x.dir && CAN_EXTRACT.test(x.name))) });
-          if (Z.host.real) items.push({ icon: 'storage', label: 'Compress to ZIP', fn: () => compress(selected()) });
+          if (Z.host.real) items.push({ icon: 'archive', label: 'Compress to ZIP', fn: () => compress(selected()) });
           if (!many && IMG_EXT.test(e.name) && Z.setWallpaperFromUrl && Z.host.mediaUrl(e.path)) items.push({ icon: 'image', label: 'Set as wallpaper', fn: () => Z.setWallpaperFromUrl(Z.host.mediaUrl(e.path)) });
           items.push('-', { icon: 'copy', label: 'Copy', fn: () => copySel(false) }, { icon: 'edit', label: 'Cut', fn: () => copySel(true) });
           if (!many && e.dir && clip.items.length) items.push({ icon: 'download', label: 'Paste into folder', fn: () => paste(e.path) });
@@ -514,7 +516,7 @@
       search.addEventListener('input', () => { clearTimeout(qt); qt = setTimeout(() => { query = search.value.trim(); render(false); }, 120); });
       search.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { search.value = ''; query = ''; render(false); list.focus(); } if (ev.key === 'ArrowDown') { list.focus(); } });
 
-      function toast(title, e) { Z.notify({ title, body: e ? e.message : '', icon: 'folder', appId: 'files' }); }
+      function toast(title, e, replaces) { return Z.notify({ title, body: e ? e.message : '', icon: 'folder', appId: 'files', replaces }); }
       const off = Z.on('fs:change', () => go(cwd, true, true));
       win.onClose(off);
       const offD = Z.on('drives:change', async () => {

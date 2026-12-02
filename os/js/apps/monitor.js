@@ -1,4 +1,5 @@
-/* Zurbax OS - System Monitor: CPU, memory, disk, and shell frame rate. */
+/* Zurbax OS - System Monitor: CPU, memory, disk, shell frame rate, and the open
+   apps with "End task" for one that stops responding (like Task Manager). */
 (function () {
   'use strict';
   const Z = window.Z;
@@ -54,7 +55,34 @@
           if (disk.data.length > 60) disk.data.shift(); spark(disk.cv, disk.data, 100, accent());
         } catch (e) { cpu.sub.textContent = e.message; }
       }
-      poll(); const iv = setInterval(poll, 2000);
+      // Open apps (native windows) with End task
+      let drawApps = async () => {};
+      if (Z.host.real) {
+        const box = el('div', { class: 'list' });
+        win.body.appendChild(el('div', { class: 'mon-apps' }, [el('h4', { text: 'Apps' }), box]));
+        drawApps = async () => {
+          let ws = [];
+          try { ws = await Z.host.windows(); } catch (e) { /* keep the last list */ return; }
+          box.innerHTML = '';
+          if (!ws.length) { box.appendChild(el('div', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: 'No other apps are open' })])])); return; }
+          ws.forEach((w) => {
+            const name = w.title || w.app_id || 'App';
+            const end = el('button', { class: 'btn tonal', text: 'End task', onclick: async () => {
+              const ok = await Z.confirmDialog('End “' + name + '”?', 'If it isn’t responding, this closes it right away. Anything not saved in it is lost.', 'End task');
+              if (!ok) return;
+              try { await Z.host.win('end', w.id); end.disabled = true; setTimeout(drawApps, 1500); }
+              catch (er) { Z.notify({ title: 'Couldn’t end ' + name, body: er.message, icon: 'info' }); }
+            } });
+            box.appendChild(el('div', { class: 'li' }, [
+              el('span', { html: Z.icon('window', 22) }),
+              el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: name }), el('div', { class: 'li-sub', text: [w.app_id, w.mem ? Z.fmtBytes(w.mem) : ''].filter(Boolean).join(' · ') })]),
+              end,
+            ]));
+          });
+        };
+      }
+      const tick = () => { poll(); drawApps(); };
+      tick(); const iv = setInterval(tick, 2000);
       win.onClose(() => { alive = false; cancelAnimationFrame(raf); clearInterval(iv); });
     },
   });

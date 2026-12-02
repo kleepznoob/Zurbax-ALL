@@ -393,7 +393,7 @@ def walk(node, ws=None, out=None):
             out.append({
                 "id": node["id"], "app_id": app_id, "class": props.get("class", ""), "pid": node.get("pid"),
                 "title": node.get("name") or app_id, "focused": bool(node.get("focused")),
-                "hidden": ws == "__i3_scratch", "rect": node.get("rect"),
+                "hidden": ws == "__i3_scratch", "rect": node.get("rect"), "mem": proc_mem(node["pid"]),
             })
     return out
 
@@ -421,9 +421,45 @@ def win_action(action, con_id):
         sway(sel, "move", "scratchpad")
     elif action == "close":
         sway(sel, "kill")
+    elif action == "end":
+        end_task(w["pid"])
     else:
         raise ApiError("bad action")
     return {"ok": True}
+
+
+def proc_mem(pid):
+    m = re.search(r"VmRSS:\s*(\d+)", read_file("/proc/%d/status" % pid))
+    return int(m.group(1)) * 1024 if m else None
+
+
+def end_task(pid):
+    """Task Manager's "End task": stop an app that doesn't answer. Asks it to quit
+    (SIGTERM) and forces it (SIGKILL) if it is still there 3 seconds later. Only the
+    desktop user's own apps, never the shell, sway or hostd."""
+    if not isinstance(pid, int) or pid <= 1 or pid in (os.getpid(), shell_pid()):
+        raise ApiError("can't end this app")
+    try:
+        st = os.stat("/proc/%d" % pid)
+    except OSError:
+        return
+    comm = read_file("/proc/%d/comm" % pid).strip()
+    if st.st_uid != os.getuid() or comm in ("sway", "zurbax-hostd", "Xwayland"):
+        raise ApiError("can't end this app", 403)
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        return
+
+    def force():
+        time.sleep(3)
+        try:
+            # still the same process (pids get reused)?
+            if os.stat("/proc/%d" % pid).st_ctime == st.st_ctime:
+                os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    threading.Thread(target=force, daemon=True).start()
 
 
 def win_yield(rect):
@@ -728,6 +764,12 @@ def timezones():
                 zones.add(parts[2])
     cur = os.path.realpath("/etc/localtime")
     cur = cur.split("/zoneinfo/", 1)[1] if "/zoneinfo/" in cur else "UTC"
+    # the zone files also live under posix/ and right/; show the plain name
+    for pre in ("posix/", "right/"):
+        if cur.startswith(pre):
+            cur = cur[len(pre):]
+    if cur in ("Etc/UTC", "Etc/UCT", "Etc/Universal", "Etc/Zulu", "UCT", "Universal", "Zulu", "Etc/GMT", "GMT"):
+        cur = "UTC"
     return {"zone": cur, "zones": sorted(zones | {"UTC", cur})}
 
 

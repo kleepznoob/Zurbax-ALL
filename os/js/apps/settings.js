@@ -385,9 +385,7 @@
         const tzBox = el('div'); page.appendChild(tzBox);
         Z.host.timezone().then((r) => {
           tzBox.appendChild(list([selectRow('Time zone', null, 'clock', r.zones.map((z) => [z, z.replace(/_/g, ' ')]), r.zone, async (v) => {
-            await Z.host.timezoneSet(v);
-            // the desktop reads the time zone when it starts
-            if (await Z.confirmDialog('Time zone changed', 'Restart the desktop now so the clock uses it? Your open apps stay open.', 'Restart desktop')) Z.host.restartShell();
+            await Z.host.timezoneSet(v);  // the clock follows within a few seconds
           })]));
         }).catch(() => {});
         page.appendChild(h3('Keyboard'));
