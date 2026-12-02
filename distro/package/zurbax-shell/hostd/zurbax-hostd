@@ -1551,6 +1551,46 @@ def security_firewall(on):
     return security_status()
 
 
+# ------------------------------------------------------------------ AI assistant (Claude API proxy)
+# The assistant runs in the shell page with the official Anthropic SDK. Its
+# requests come here (same origin, token-checked); hostd adds the user's API
+# key, so the key never reaches the page, and forwards only the Messages API.
+AI_KEY = os.path.join(HOME, ".config", "zurbax", "anthropic.key")
+AI_UPSTREAM = "https://api.anthropic.com"
+AI_PATHS = {"/v1/messages"}
+AI_FWD_HEADERS = ("content-type", "anthropic-version", "anthropic-beta")
+
+
+def ai_key():
+    try:
+        with open(AI_KEY) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def ai_status():
+    return {"configured": bool(ai_key())}
+
+
+def ai_set_key(key):
+    key = (key or "").strip()
+    if not key:
+        try:
+            os.remove(AI_KEY)
+        except FileNotFoundError:
+            pass
+        return ai_status()
+    if len(key) > 300 or not re.fullmatch(r"[A-Za-z0-9_\-]+", key):
+        raise ApiError("That doesn't look like an API key")
+    os.makedirs(os.path.dirname(AI_KEY), mode=0o700, exist_ok=True)
+    fd = os.open(AI_KEY + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key)
+    os.replace(AI_KEY + ".tmp", AI_KEY)
+    return ai_status()
+
+
 # ------------------------------------------------------------------ HTTP
 
 def S(body, key, typ=str, default=None):
@@ -1573,6 +1613,7 @@ ROUTES_GET = {
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
     "game/status": lambda q: game_status(),
     "security/status": lambda q: security_status(),
+    "ai/status": lambda q: ai_status(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -1613,6 +1654,7 @@ ROUTES_POST = {
     "game/screenshot": lambda b: game_screenshot(),
     "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),
     "security/firewall": lambda b: security_firewall(bool(b.get("on"))),
+    "ai/key": lambda b: ai_set_key(S(b, "key") or ""),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
@@ -1664,6 +1706,8 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlsplit(self.path)
+        if u.path.startswith("/anthropic/"):
+            return self.ai_proxy(u.path[len("/anthropic"):])
         if not u.path.startswith("/api/") or not self.api_ok():
             return self.send(403, {"error": "forbidden"})
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
@@ -1678,6 +1722,29 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "bad json"})
         return self.dispatch(ROUTES_POST, u.path[5:], body)
+
+    def ai_proxy(self, path):
+        if not self.api_ok() or path not in AI_PATHS:
+            return self.send(403, {"error": "forbidden"})
+        key = ai_key()
+        if not key:
+            return self.send(401, {"type": "error", "error": {"type": "authentication_error",
+                                    "message": "Add your Anthropic API key in Settings > AI assistant"}})
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > 16 * 1024 * 1024:
+            return self.send(413, {"error": "too big"})
+        body = self.rfile.read(n)
+        headers = {h: self.headers[h] for h in AI_FWD_HEADERS if self.headers.get(h)}
+        headers["x-api-key"] = key
+        req = urllib.request.Request(AI_UPSTREAM + path, data=body, headers=headers, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                data, code, ctype = r.read(), r.status, r.headers.get("Content-Type", "application/json")
+        except urllib.error.HTTPError as e:
+            data, code, ctype = e.read(), e.code, e.headers.get("Content-Type", "application/json")
+        except (OSError, urllib.error.URLError) as e:
+            return self.send(502, {"type": "error", "error": {"type": "api_error", "message": "Can't reach the Claude API: %s" % e}})
+        return self.send(code, data, ctype)
 
     def dispatch(self, routes, name, arg):
         fn = routes.get(name)
@@ -1803,12 +1870,6 @@ def control_fifo():
                             sway("[con_id=%d]" % ws[(i + 1) % len(ws)]["id"], "focus")
                         except ApiError:
                             pass
-                    continue
-                if cmd == "claude":
-                    try:
-                        claude_toggle()
-                    except ApiError:
-                        pass
                     continue
                 try:
                     sway(shell_sel(), "focus")

@@ -57,6 +57,10 @@
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
     },
+    ai: {
+      status: () => api('ai/status'),
+      setKey: (key) => api('ai/key', { key }),
+    },
     security: {
       status: () => api('security/status'),
       firewall: (on) => api('security/firewall', { on: !!on }),

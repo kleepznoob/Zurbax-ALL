@@ -17,6 +17,7 @@
     ['windows', 'Windows apps', 'windowsApp'],
     ['storage', 'Storage', 'storage'],
     ['privacy', 'Privacy & security', 'shield'],
+    ['ai', 'AI assistant', 'sparkle'],
     ['gaming', 'Gaming', 'game'],
     ['power', 'Power & battery', 'battery'],
     ['shortcuts', 'Keyboard shortcuts', 'key'],
@@ -323,6 +324,20 @@
     return b;
   };
   Object.assign(render, {
+    async ai(p) {
+      if (!Z.host.real) { p.append(list([infoRow('Zurbax AI', 'Available on the installed Zurbax OS. It uses Claude with your own Anthropic API key.', 'sparkle')])); return; }
+      const st = await Z.host.ai.status();
+      const key = el('input', { type: 'password', class: 'field', placeholder: st.configured ? 'Replace the saved key' : 'sk-ant-…', autocomplete: 'off', style: { flex: 1 } });
+      p.append(
+        list([
+          infoRow('Open Zurbax AI', 'Right edge of the screen, or Super + C', 'sparkle', () => Z.toggleSide()),
+          infoRow('API key', st.configured ? 'Saved on this computer (only your account can read it)' : 'Not set: paste a key from console.anthropic.com', 'key'),
+        ]),
+        el('div', { class: 'li', style: { gap: '10px' } }, [key, el('button', { class: 'btn filled', text: 'Save', onclick: async () => { try { await Z.host.ai.setKey(key.value); Z.notify({ title: 'API key saved', icon: 'sparkle', app: 'Zurbax AI' }); render.ai.call(render, (p.innerHTML = '', p.appendChild(el('h1', { text: 'AI assistant' })), p)); } catch (e) { Z.notify({ title: 'Couldn’t save the key', body: e.message }); } } })]),
+        st.configured ? list([infoRow('Remove the key', 'Zurbax AI stops working until you add one again', 'trash', async () => { await Z.host.ai.setKey(''); Z.notify({ title: 'API key removed', icon: 'sparkle', app: 'Zurbax AI' }); })]) : el('span'),
+        el('p', { class: 'muted', style: { fontSize: '.84rem', lineHeight: '1.5' }, text: 'Zurbax AI can open apps, change settings, manage files and Wi-Fi. It always asks before changing or deleting something. Your requests are sent to Anthropic’s API using your key.' }),
+      );
+    },
     account(p) {
       const draw = () => {
         p.querySelectorAll('.acct-area').forEach((x) => x.remove());

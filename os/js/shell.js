@@ -646,7 +646,7 @@
   const bumps = {
     'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
     'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
-    'bump-right': { label: Z.icon('sparkle', 16) + '<span>Claude</span>', open: () => toggleSide() },
+    'bump-right': { label: Z.icon('sparkle', 16) + '<span>AI</span>', open: () => toggleSide() },
     'bump-chat': { label: Z.icon('chat', 22), open: () => Z.chat.open() },
   };
   const bumpTimers = {};
@@ -664,26 +664,15 @@
     b.addEventListener('click', () => { hideBump(id, true); bumps[id].open(); });
   });
 
-  /* ============================================================ Claude side panel */
+  /* ============================================================ AI side panel */
+  // Right edge: the Zurbax AI assistant (an HTML panel, on the real OS too).
   function toggleSide() {
-    if (Z.host.real) { Z.host.claude().catch((e) => Z.notify({ title: 'Could not open Claude', body: e.message })); return; }
     const side = $('#side');
     const open = !side.classList.contains('open');
-    if (open && !side.firstChild) {
-      side.appendChild(Z.el('div', { class: 'side-head' }, [
-        Z.el('span', { class: 'app-icon', style: { width: '28px', height: '28px', '--ah': 25 }, html: Z.icon('globe', 16) }),
-        Z.el('span', { class: 't', text: 'Firefox · Claude' }),
-        Z.el('button', { class: 'icon-btn', title: 'Close', 'aria-label': 'Close', html: Z.icon('close', 20), onclick: () => toggleSide() }),
-      ]));
-      side.appendChild(Z.el('div', { class: 'side-body' }, [
-        Z.el('div', { class: 'claude-mark', html: Z.icon('sparkle', 44) }),
-        Z.el('div', { style: { fontSize: '1.4rem' }, text: 'Claude' }),
-        Z.el('div', { class: 'muted', style: { maxWidth: '320px', lineHeight: '1.55' }, text: 'On Zurbax OS this edge opens a real Firefox window with Claude, docked right here. In the web preview, claude.ai can’t be embedded, so it opens in a new tab.' }),
-        Z.el('button', { class: 'btn filled', html: Z.icon('upload', 18) + 'Open claude.ai', onclick: () => window.open('https://claude.ai/', '_blank', 'noopener') }),
-      ]));
-    }
+    if (open && !side.firstChild && Z.assistant) Z.assistant.build(side);
     side.classList.toggle('open', open);
     side.setAttribute('aria-hidden', String(!open));
+    if (Z.host.real) Z.host.overlay(open);
   }
   Z.toggleSide = toggleSide;
 
@@ -712,6 +701,7 @@
           else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs' || ev.cmd === 'game') showOverlay(ev.cmd);
           else if (ev.cmd === 'power') showPower();
           else if (ev.cmd === 'files' || ev.cmd === 'settings') Z.wm.open(ev.cmd);
+          else if (ev.cmd === 'claude') toggleSide();
         }
       } catch (e) { await new Promise((res) => setTimeout(res, 2000)); }
     }
