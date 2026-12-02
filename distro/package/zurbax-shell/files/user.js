@@ -37,3 +37,8 @@ user_pref("browser.safebrowsing.downloads.enabled", false);
 user_pref("signon.rememberSignons", false);
 user_pref("media.autoplay.default", 0);
 user_pref("browser.download.useDownloadDir", true);
+// Firefox 13x+ first-run terms/onboarding screens must never cover the shell.
+user_pref("browser.preonboarding.enabled", false);
+user_pref("termsofuse.bypassNotification", true);
+user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
+user_pref("trailhead.firstrun.didSeeAboutWelcome", true);

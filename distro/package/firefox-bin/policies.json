@@ -4,8 +4,23 @@
     "DontCheckDefaultBrowser": true,
     "OverrideFirstRunPage": "",
     "Preferences": {
-      "gfx.webrender.all": { "Value": true, "Status": "default" },
-      "widget.use-xdg-desktop-portal.file-picker": { "Value": 0, "Status": "default" }
+      "gfx.webrender.all": {
+        "Value": true,
+        "Status": "default"
+      },
+      "widget.use-xdg-desktop-portal.file-picker": {
+        "Value": 0,
+        "Status": "default"
+      }
+    },
+    "SkipTermsOfUse": true,
+    "DisableTelemetry": true,
+    "UserMessaging": {
+      "SkipOnboarding": true,
+      "ExtensionRecommendations": false,
+      "FeatureRecommendations": false,
+      "MoreFromMozilla": false,
+      "Locked": false
     }
   }
 }
