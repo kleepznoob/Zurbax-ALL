@@ -18,7 +18,18 @@ cd "$HOME" || exit 1
 mkdir -p "$HOME/.cache/zurbax"
 # Software rendering fallback for machines without a working GPU driver
 # (sway refuses to start otherwise).
-if ! ls /dev/dri/card* >/dev/null 2>&1; then
+# Some virtual GPUs (VirtualBox, VMware without 3D) expose a DRM device that
+# sway's GPU renderer can't use. If sway dies within a few seconds, the next
+# start (zinit restarts us) uses software rendering for the rest of this boot.
+SW="$XDG_RUNTIME_DIR/zurbax-software-render"
+if [ -e "$SW" ] || ! ls /dev/dri/card* >/dev/null 2>&1; then
 	export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
 fi
-exec dbus-run-session -- sway -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+start=$(date +%s)
+dbus-run-session -- sway -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+rc=$?
+if [ $(( $(date +%s) - start )) -lt 15 ] && [ ! -e "$SW" ] && [ -z "$WLR_RENDERER" ]; then
+	touch "$SW"
+	exec "$0"   # try again right away with software rendering
+fi
+exit $rc

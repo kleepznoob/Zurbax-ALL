@@ -24,6 +24,10 @@ fi
 
 # runtime dirs, machine identity
 mkdir -p /run/dbus /run/user /var/lib/dbus /var/log /var/tmp /run/zurbax
+# /var/run is where many daemons (dhcpcd, ...) expect /run
+[ -e /var/run ] || ln -s /run /var/run
+mkdir -p /run/dhcpcd
+chown dbus:dbus /run/dbus 2>/dev/null || true
 chmod 1777 /var/tmp
 [ -s /etc/machine-id ] || dbus-uuidgen > /etc/machine-id 2>/dev/null
 ln -sf /etc/machine-id /var/lib/dbus/machine-id
