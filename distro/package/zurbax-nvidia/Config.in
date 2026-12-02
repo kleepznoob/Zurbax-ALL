@@ -1,0 +1,9 @@
+config BR2_PACKAGE_ZURBAX_NVIDIA
+	bool "zurbax-nvidia"
+	depends on BR2_LINUX_KERNEL
+	depends on BR2_x86_64
+	select BR2_PACKAGE_LIBGLVND
+	help
+	  NVIDIA's official driver (open kernel modules + userspace) for
+	  GeForce RTX 20 series and newer. Older NVIDIA GPUs keep using the
+	  open-source nouveau driver; Zurbax picks the right one at boot.

@@ -11,6 +11,24 @@ udevadm trigger --action=add --type=subsystems
 udevadm trigger --action=add --type=devices
 udevadm settle --timeout=20
 
+# NVIDIA: the official driver (open kernel modules) for RTX 20 / GTX 16 series
+# and newer (PCI device id >= 0x1e00); nouveau for older cards. Both are
+# blacklisted in modprobe.d so only the one picked here loads.
+mkdir -p /run/zurbax
+nv_new=0; nv_old=0
+for d in /sys/bus/pci/devices/*; do
+	[ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+	case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+	if [ $(( $(cat "$d/device") )) -ge $((0x1e00)) ]; then nv_new=1; else nv_old=1; fi
+done
+if [ $nv_new = 1 ] && modprobe nvidia_drm 2>/dev/null; then
+	modprobe nvidia_uvm 2>/dev/null
+	echo nvidia >/run/zurbax/gpu-driver
+elif [ $nv_new = 1 ] || [ $nv_old = 1 ]; then
+	modprobe nouveau 2>/dev/null && echo nouveau >/run/zurbax/gpu-driver
+fi
+udevadm settle --timeout=10
+
 # installed systems: mount everything from fstab
 grep -qw zurbax.live /proc/cmdline || mount -a 2>/dev/null
 swapon -a 2>/dev/null

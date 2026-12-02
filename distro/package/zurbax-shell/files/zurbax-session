@@ -40,7 +40,14 @@ if [ -e "$SW" ] || ! ls /dev/dri/card* >/dev/null 2>&1; then
 	export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1
 fi
 start=$(date +%s)
-dbus-run-session -- sway -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+# NVIDIA's official driver: sway needs to be told it is allowed, and GBM /
+# GLX must use NVIDIA's backends.
+SWAY_EXTRA=""
+if [ "$(cat /run/zurbax/gpu-driver 2>/dev/null)" = nvidia ]; then
+	SWAY_EXTRA="--unsupported-gpu"
+	export GBM_BACKEND=nvidia-drm __GLX_VENDOR_LIBRARY_NAME=nvidia
+fi
+dbus-run-session -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
 rc=$?
 if [ $(( $(date +%s) - start )) -lt 15 ] && [ ! -e "$SW" ] && [ -z "$WLR_RENDERER" ]; then
 	touch "$SW"
