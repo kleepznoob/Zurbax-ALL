@@ -5,6 +5,7 @@
 ################################################################################
 
 ZURBAX_SWAY_VERSION = 1.12
+ZURBAX_SWAY_SOURCE = sway-$(ZURBAX_SWAY_VERSION).tar.gz
 ZURBAX_SWAY_SITE = https://github.com/swaywm/sway/releases/download/$(ZURBAX_SWAY_VERSION)
 ZURBAX_SWAY_LICENSE = MIT
 ZURBAX_SWAY_LICENSE_FILES = LICENSE
