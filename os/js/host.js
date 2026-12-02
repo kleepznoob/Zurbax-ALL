@@ -56,6 +56,18 @@
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
     },
+    mail: {
+      account: () => api('mail/account'),
+      setAccount: (a) => api('mail/account', a),
+      clearAccount: () => api('mail/account/clear', {}),
+      folders: () => api('mail/folders', {}),
+      list: (folder, page, search) => api('mail/list', { folder, page: page || 0, search: search || '' }),
+      message: (folder, uid) => api('mail/message', { folder, uid }),
+      attachment: (folder, uid, index) => api('mail/attachment', { folder, uid, index }),
+      flag: (folder, uid, seen) => api('mail/flag', { folder, uid, seen: !!seen }),
+      move: (folder, uid, to) => api('mail/move', { folder, uid, to }),
+      send: (msg) => api('mail/send', msg),
+    },
     bridge: {
       list: () => api('bridge/list'),
       info: (path) => api('bridge/info', { path }),

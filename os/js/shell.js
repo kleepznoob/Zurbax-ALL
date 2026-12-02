@@ -91,11 +91,12 @@
     if (openOverlay === name) return hideOverlay();
     hideOverlay(true);
     openOverlay = name;
-    const el = { launcher: $('#launcher'), qs: $('#qs'), notifs: $('#notifs') }[name];
+    const el = { launcher: $('#launcher'), qs: $('#qs'), notifs: $('#notifs'), chat: $('#chat') }[name];
     if (name === 'qs') renderQS();
     if (name === 'notifs') renderNotifs();
     if (name === 'launcher') renderLauncher('');
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
+    if (name === 'chat') Z.chat.onShow();
     scrim.classList.toggle('soft', name !== 'launcher');
     scrim.classList.add('show');
     $('#dock-status').classList.toggle('open', name === 'qs');
@@ -109,7 +110,8 @@
   }
   function hideOverlay(quiet) {
     if (!openOverlay) return;
-    ['#launcher', '#qs', '#notifs'].forEach((s) => { const e = $(s); e.classList.remove('open'); e.setAttribute('aria-hidden', 'true'); });
+    ['#launcher', '#qs', '#notifs', '#chat'].forEach((s) => { const e = $(s); e.classList.remove('open'); e.setAttribute('aria-hidden', 'true'); });
+    if (openOverlay === 'chat') Z.chat.onHide();
     $('#dock-status').classList.remove('open'); $('#dock-clock').classList.remove('open');
     stopCC();
     scrim.classList.remove('show');
@@ -574,6 +576,24 @@
   }
   Z.showPower = showPower;
 
+  // Small yes/no dialog (resolves true/false).
+  Z.confirmDialog = function (title, text, okLabel) {
+    return new Promise((resolve) => {
+      const wrap = Z.el('section', { class: 'dialog-wrap confirm', role: 'presentation' });
+      const done = (v) => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), Z.dur(300)); document.removeEventListener('keydown', key, true); resolve(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(false); } };
+      const ok = Z.el('button', { class: 'btn filled', text: okLabel || 'OK', onclick: () => done(true) });
+      wrap.appendChild(Z.el('div', { class: 'dialog', role: 'alertdialog', 'aria-label': title }, [
+        Z.el('h2', { text: title }), text ? Z.el('p', { text }) : null,
+        Z.el('div', { class: 'actions' }, [Z.el('button', { class: 'btn text', text: 'Cancel', onclick: () => done(false) }), ok]),
+      ]));
+      wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) done(false); });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(wrap);
+      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); });
+    });
+  };
+
   /* ============================================================ shortcuts */
   let metaAlone = false;
   window.addEventListener('keydown', (e) => {
@@ -623,6 +643,7 @@
     'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
     'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
     'bump-right': { label: Z.icon('sparkle', 16) + '<span>Claude</span>', open: () => toggleSide() },
+    'bump-chat': { label: Z.icon('chat', 16) + '<span>Chat</span>', open: () => Z.chat.open() },
   };
   const bumpTimers = {};
   function showBump(id) { clearTimeout(bumpTimers[id]); $('#' + id).classList.add('show'); }

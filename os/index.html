@@ -7,6 +7,7 @@
 <meta name="color-scheme" content="light dark">
 <link rel="stylesheet" href="css/shell.css">
 <link rel="stylesheet" href="css/apps.css">
+<link rel="stylesheet" href="css/chat.css">
 </head>
 <body class="booting">
   <!-- Boot splash -->
@@ -47,6 +48,9 @@
   <button class="bump bump-corner" id="bump-corner" aria-label="Open apps"><span class="bump-in"></span></button>
   <div class="hot hot-right" data-bump="bump-right"></div>
   <button class="bump bump-right" id="bump-right" aria-label="Open Claude"><span class="bump-in"></span></button>
+  <div class="hot hot-chat" data-bump="bump-chat"></div>
+  <button class="bump bump-chat" id="bump-chat" aria-label="Open Zurbax Chat"><span class="bump-in"></span></button>
+  <div class="chat-pip" id="chat-pip" aria-hidden="true"></div>
 
   <!-- Claude side panel (web preview; on the OS it is a real Firefox window) -->
   <aside id="side" aria-hidden="true"></aside>
@@ -62,6 +66,9 @@
       <div id="launcher-grid" class="app-grid"></div>
     </div>
   </section>
+
+  <!-- Zurbax Chat (attached to the top-right corner) -->
+  <section id="chat" aria-hidden="true" aria-label="Zurbax Chat"></section>
 
   <!-- Quick settings shade -->
   <section id="qs" class="cc" aria-hidden="true"></section>
@@ -85,6 +92,8 @@
 
   <script src="js/core.js"></script>
   <script src="js/host.js"></script>
+  <script src="vendor/supabase-2.49.4.js"></script>
+  <script src="js/account.js"></script>
   <script src="js/vfs.js"></script>
   <script src="js/wm.js"></script>
   <script src="js/apps/settings.js"></script>
@@ -102,6 +111,8 @@
   <script src="js/apps/calendar.js"></script>
   <script src="js/apps/sketch.js"></script>
   <script src="js/apps/store.js"></script>
+  <script src="js/apps/chat.js"></script>
+  <script src="js/apps/mail.js"></script>
   <script src="js/apps/welcome.js"></script>
   <script src="js/boot.js"></script>
   <script src="js/setup.js"></script>

@@ -861,6 +861,443 @@ def power(action):
         raise ApiError("bad action")
     return {"ok": True}
 
+# ------------------------------------------------------------------ mail (IMAP/SMTP)
+# One mail account, stored in ~/.config/zurbax/mail.json (mode 0600). The
+# password never goes back to the shell page. Message bodies are returned as
+# plain text only (HTML mail is converted), so nothing remote is ever rendered.
+import email
+import email.header
+import email.policy
+import email.utils
+import html.parser
+import imaplib
+import smtplib
+import ssl
+from email.message import EmailMessage
+
+MAIL_CFG = os.path.join(HOME, ".config", "zurbax", "mail.json")
+MAIL_PAGE = 40
+ADDR_RE = re.compile(r"^[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,24}$")
+HOST_RE = re.compile(r"^[A-Za-z0-9.-]{1,253}$")
+_mail_lock = threading.Lock()
+
+
+def mail_defaults(addr):
+    dom = addr.rsplit("@", 1)[-1].lower()
+    if dom == "zurbax.com":
+        return "cpanel.zurbax.com", 993, "cpanel.zurbax.com", 465
+    if dom in ("gmail.com", "googlemail.com"):
+        return "imap.gmail.com", 993, "smtp.gmail.com", 465
+    if dom in ("outlook.com", "hotmail.com", "live.com", "msn.com"):
+        return "outlook.office365.com", 993, "smtp.office365.com", 587
+    if dom in ("yahoo.com", "ymail.com"):
+        return "imap.mail.yahoo.com", 993, "smtp.mail.yahoo.com", 465
+    return "imap." + dom, 993, "smtp." + dom, 465
+
+
+def mail_load():
+    try:
+        with open(MAIL_CFG) as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) and c.get("email") and c.get("password") else None
+    except (OSError, ValueError):
+        return None
+
+
+def mail_account_get():
+    c = mail_load()
+    if not c:
+        return {"configured": False}
+    return {"configured": True, "email": c["email"], "name": c.get("name", ""), "imap_host": c["imap_host"],
+            "imap_port": c["imap_port"], "smtp_host": c["smtp_host"], "smtp_port": c["smtp_port"]}
+
+
+def _port(v, default):
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return default
+    if not 1 <= v <= 65535:
+        raise ApiError("bad port")
+    return v
+
+
+def mail_account_set(b):
+    addr = (S(b, "email") or "").strip().lower()
+    pw = S(b, "password") or ""
+    if not ADDR_RE.match(addr):
+        raise ApiError("That doesn't look like an email address")
+    if not pw or len(pw) > 256 or "\n" in pw or "\r" in pw:
+        raise ApiError("Enter the mailbox password")
+    ih, ip, sh, sp = mail_defaults(addr)
+    ih = (S(b, "imap_host") or ih).strip().lower()
+    sh = (S(b, "smtp_host") or sh).strip().lower()
+    if not HOST_RE.match(ih) or not HOST_RE.match(sh):
+        raise ApiError("bad server name")
+    c = {"email": addr, "password": pw, "name": (S(b, "name") or "")[:64].replace("\n", " "),
+         "imap_host": ih, "imap_port": _port(b.get("imap_port"), ip),
+         "smtp_host": sh, "smtp_port": _port(b.get("smtp_port"), sp)}
+    if not b.get("zurbax"):  # signing in from Mail: check it works first
+        m = _imap(c)
+        try:
+            m.logout()
+        except Exception:
+            pass
+    os.makedirs(os.path.dirname(MAIL_CFG), mode=0o700, exist_ok=True)
+    tmp = MAIL_CFG + ".tmp"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump(c, f)
+    os.replace(tmp, MAIL_CFG)
+    return mail_account_get()
+
+
+def mail_account_clear():
+    try:
+        os.remove(MAIL_CFG)
+    except FileNotFoundError:
+        pass
+    return {"ok": True}
+
+
+def _imap(c=None):
+    c = c or mail_load()
+    if not c:
+        raise ApiError("Mail isn't set up yet", 409)
+    try:
+        m = imaplib.IMAP4_SSL(c["imap_host"], c["imap_port"], ssl_context=ssl.create_default_context(), timeout=25)
+    except (OSError, imaplib.IMAP4.error) as e:
+        raise ApiError("Can't reach the mail server %s (%s)" % (c["imap_host"], e.__class__.__name__), 502)
+    try:
+        m.login(c["email"], c["password"])
+    except imaplib.IMAP4.error:
+        raise ApiError("The mail server didn't accept the address or password", 401)
+    return m
+
+
+def _q(name):
+    if not isinstance(name, str) or not name or len(name) > 200 or any(ch in name for ch in "\r\n\0"):
+        raise ApiError("bad folder")
+    return '"' + name.replace("\\", "\\\\").replace('"', '\\"') + '"'
+
+
+def _uid(v):
+    v = str(v)
+    if not v.isdigit() or len(v) > 12:
+        raise ApiError("bad message id")
+    return v
+
+
+def _dec(s):
+    try:
+        return str(email.header.make_header(email.header.decode_header(s or "")))
+    except Exception:
+        return s or ""
+
+
+LIST_RE = re.compile(r'\((?P<flags>[^)]*)\) (?:"(?P<d>[^"]*)"|NIL) (?P<name>.+)$')
+
+
+def mail_folders():
+    with _mail_lock:
+        m = _imap()
+        try:
+            typ, data = m.list()
+        finally:
+            m.logout()
+    out = []
+    for raw in data or []:
+        if not isinstance(raw, bytes):
+            continue
+        mo = LIST_RE.match(raw.decode("utf-8", "replace"))
+        if not mo:
+            continue
+        flags = mo.group("flags").lower()
+        if "\\noselect" in flags:
+            continue
+        name = mo.group("name").strip()
+        if name.startswith('"') and name.endswith('"'):
+            name = name[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+        low = name.lower().split(mo.group("d") or "/")[-1]
+        special = ("inbox" if name.upper() == "INBOX" else
+                   "sent" if "\\sent" in flags or low in ("sent", "sent items", "sent mail", "sent messages") else
+                   "trash" if "\\trash" in flags or low in ("trash", "deleted items", "bin", "deleted messages") else
+                   "drafts" if "\\drafts" in flags or low == "drafts" else
+                   "junk" if "\\junk" in flags or low in ("spam", "junk", "junk e-mail") else
+                   "archive" if "\\archive" in flags or "\\all" in flags or low == "archive" else "")
+        out.append({"name": name, "label": "Inbox" if special == "inbox" else name.split(mo.group("d") or "/")[-1].replace("INBOX.", ""), "special": special})
+    order = {"inbox": 0, "drafts": 2, "sent": 3, "archive": 4, "junk": 5, "trash": 6}
+    out.sort(key=lambda f: (order.get(f["special"], 1), f["label"].lower()))
+    return {"folders": out}
+
+
+def mail_list(folder, page, search):
+    page = max(0, min(int(page or 0), 10000))
+    search = "".join(ch for ch in (search or "")[:80] if 32 <= ord(ch) < 127).replace("\\", "").replace('"', "")
+    with _mail_lock:
+        m = _imap()
+        try:
+            typ, d = m.select(_q(folder), readonly=True)
+            if typ != "OK":
+                raise ApiError("Can't open that folder", 404)
+            crit = ('(OR OR SUBJECT "%s" FROM "%s" TO "%s")' % (search, search, search)) if search else "ALL"
+            typ, d = m.uid("SEARCH", None, crit)
+            uids = [u for u in (d[0] or b"").decode().split() if u.isdigit()]
+            uids.sort(key=int, reverse=True)
+            total = len(uids)
+            part = uids[page * MAIL_PAGE:(page + 1) * MAIL_PAGE]
+            items = []
+            if part:
+                typ, d = m.uid("FETCH", ",".join(part), "(UID FLAGS RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE)])")
+                for row in d or []:
+                    if not isinstance(row, tuple):
+                        continue
+                    meta = row[0].decode("utf-8", "replace")
+                    mu = re.search(r"UID (\d+)", meta)
+                    if not mu:
+                        continue
+                    h = email.message_from_bytes(row[1], policy=email.policy.compat32)
+                    try:
+                        ts = email.utils.parsedate_to_datetime(h.get("Date")).timestamp() if h.get("Date") else 0
+                    except (TypeError, ValueError):
+                        ts = 0
+                    fname, faddr = email.utils.parseaddr(_dec(h.get("From")))
+                    items.append({"uid": mu.group(1), "from": fname or faddr, "from_addr": faddr, "to": _dec(h.get("To"))[:300],
+                                  "subject": _dec(h.get("Subject"))[:300], "date": ts,
+                                  "seen": "\\Seen" in meta, "flagged": "\\Flagged" in meta})
+                items.sort(key=lambda x: int(x["uid"]), reverse=True)
+        finally:
+            try:
+                m.logout()
+            except Exception:
+                pass
+    return {"items": items, "total": total, "page": page, "pages": (total + MAIL_PAGE - 1) // MAIL_PAGE}
+
+
+class _Text(html.parser.HTMLParser):
+    BLOCK = {"p", "div", "br", "tr", "li", "h1", "h2", "h3", "h4", "h5", "h6", "table", "blockquote", "hr"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.out, self.skip = [], 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "head", "title"):
+            self.skip += 1
+        elif tag in self.BLOCK:
+            self.out.append("\n")
+        if tag == "li":
+            self.out.append("• ")
+        if tag == "a":
+            href = dict(attrs).get("href") or ""
+            if href.startswith(("http://", "https://")):
+                self.out.append("")
+                self._href = href
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "head", "title"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in ("p", "div", "tr", "table", "blockquote"):
+            self.out.append("\n")
+        if tag == "a" and getattr(self, "_href", None):
+            self.out.append(" <" + self._href + ">")
+            self._href = None
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(re.sub(r"\s+", " ", data))
+
+    def text(self):
+        return re.sub(r"\n\s*\n\s*\n+", "\n\n", "".join(self.out)).strip()
+
+
+def html_to_text(s):
+    p = _Text()
+    try:
+        p.feed(s)
+        p.close()
+    except Exception:
+        return re.sub(r"<[^>]+>", " ", s)
+    return p.text()
+
+
+def _fetch_msg(m, folder, uid):
+    typ, d = m.select(_q(folder))
+    if typ != "OK":
+        raise ApiError("Can't open that folder", 404)
+    typ, d = m.uid("FETCH", _uid(uid), "(BODY.PEEK[])")
+    raw = next((r[1] for r in d or [] if isinstance(r, tuple)), None)
+    if raw is None:
+        raise ApiError("That message is gone", 404)
+    if len(raw) > 40 * 1024 * 1024:
+        raise ApiError("That message is too big to open here", 413)
+    return email.message_from_bytes(raw, policy=email.policy.default)
+
+
+def mail_message(folder, uid):
+    with _mail_lock:
+        m = _imap()
+        try:
+            msg = _fetch_msg(m, folder, uid)
+            m.uid("STORE", _uid(uid), "+FLAGS", "(\\Seen)")
+        finally:
+            try:
+                m.logout()
+            except Exception:
+                pass
+    body = msg.get_body(preferencelist=("plain", "html"))
+    text = ""
+    if body is not None:
+        try:
+            text = body.get_content()
+        except Exception:
+            text = body.get_payload(decode=True).decode("utf-8", "replace") if body.get_payload(decode=True) else ""
+        if body.get_content_type() == "text/html":
+            text = html_to_text(text)
+    atts = []
+    for i, part in enumerate(msg.iter_attachments()):
+        payload = part.get_payload(decode=True) or b""
+        atts.append({"index": i, "name": os.path.basename(part.get_filename() or "attachment-%d" % (i + 1)), "size": len(payload), "type": part.get_content_type()})
+    return {"uid": _uid(uid), "subject": str(msg.get("Subject", "")), "from": str(msg.get("From", "")), "to": str(msg.get("To", "")),
+            "cc": str(msg.get("Cc", "")), "date": str(msg.get("Date", "")), "message_id": str(msg.get("Message-ID", "")),
+            "references": str(msg.get("References", "")), "text": text[:400000], "attachments": atts}
+
+
+def mail_attachment(folder, uid, index):
+    with _mail_lock:
+        m = _imap()
+        try:
+            msg = _fetch_msg(m, folder, uid)
+        finally:
+            try:
+                m.logout()
+            except Exception:
+                pass
+    parts = list(msg.iter_attachments())
+    if not isinstance(index, int) or not 0 <= index < len(parts):
+        raise ApiError("no such attachment", 404)
+    part = parts[index]
+    name = re.sub(r"[/\\\0]", "_", os.path.basename(part.get_filename() or "attachment")).lstrip(".") or "attachment"
+    dl = os.path.join(HOME, "Downloads")
+    os.makedirs(dl, exist_ok=True)
+    base, ext = os.path.splitext(name)
+    dest, n = os.path.join(dl, name), 1
+    while os.path.exists(dest):
+        n += 1
+        dest = os.path.join(dl, "%s (%d)%s" % (base, n, ext))
+    with open(dest, "wb") as f:
+        f.write(part.get_payload(decode=True) or b"")
+    return {"path": dest}
+
+
+def mail_flag(folder, uid, seen):
+    with _mail_lock:
+        m = _imap()
+        try:
+            if m.select(_q(folder))[0] != "OK":
+                raise ApiError("Can't open that folder", 404)
+            m.uid("STORE", _uid(uid), "+FLAGS" if seen else "-FLAGS", "(\\Seen)")
+        finally:
+            m.logout()
+    return {"ok": True}
+
+
+def mail_move(folder, uid, to):
+    with _mail_lock:
+        m = _imap()
+        try:
+            if m.select(_q(folder))[0] != "OK":
+                raise ApiError("Can't open that folder", 404)
+            u = _uid(uid)
+            if to == "__delete__":  # permanent (used inside Trash)
+                m.uid("STORE", u, "+FLAGS", "(\\Deleted)")
+                m.expunge()
+            elif "MOVE" in m.capabilities:
+                if m.uid("MOVE", u, _q(to))[0] != "OK":
+                    raise ApiError("Couldn't move the message")
+            else:
+                if m.uid("COPY", u, _q(to))[0] != "OK":
+                    raise ApiError("Couldn't move the message")
+                m.uid("STORE", u, "+FLAGS", "(\\Deleted)")
+                m.expunge()
+        finally:
+            m.logout()
+    return {"ok": True}
+
+
+def _addrs(v, field):
+    if v is None or v == "":
+        return []
+    if not isinstance(v, str) or len(v) > 4000:
+        raise ApiError("bad " + field)
+    out = []
+    for name, addr in email.utils.getaddresses([v]):
+        if not ADDR_RE.match(addr):
+            raise ApiError("%s isn't a valid address" % (addr or name or "One address"))
+        out.append(email.utils.formataddr((name, addr)) if name else addr)
+    if len(out) > 50:
+        raise ApiError("Too many recipients")
+    return out
+
+
+def mail_send(b):
+    c = mail_load()
+    if not c:
+        raise ApiError("Mail isn't set up yet", 409)
+    to, cc = _addrs(b.get("to"), "To"), _addrs(b.get("cc"), "Cc")
+    if not to:
+        raise ApiError("Add at least one recipient")
+    subject = (S(b, "subject") or "").replace("\r", " ").replace("\n", " ")[:300]
+    text = S(b, "text") or ""
+    if len(text) > 1024 * 1024:
+        raise ApiError("That message is too long")
+    msg = EmailMessage()
+    msg["From"] = email.utils.formataddr((c.get("name") or "", c["email"])) if c.get("name") else c["email"]
+    msg["To"] = ", ".join(to)
+    if cc:
+        msg["Cc"] = ", ".join(cc)
+    msg["Subject"] = subject
+    msg["Date"] = email.utils.formatdate(localtime=True)
+    msg["Message-ID"] = email.utils.make_msgid(domain=c["email"].rsplit("@", 1)[-1])
+    msg["X-Mailer"] = "Zurbax Mail"
+    irt = S(b, "in_reply_to") or ""
+    if re.fullmatch(r"<[^<>\s]{1,250}>", irt):
+        msg["In-Reply-To"] = irt
+        refs = " ".join(r for r in (S(b, "references") or "").split() if re.fullmatch(r"<[^<>\s]{1,250}>", r))[-2000:]
+        msg["References"] = (refs + " " + irt).strip()
+    msg.set_content(text)
+    ctx = ssl.create_default_context()
+    try:
+        if c["smtp_port"] == 465:
+            s = smtplib.SMTP_SSL(c["smtp_host"], 465, context=ctx, timeout=30)
+        else:
+            s = smtplib.SMTP(c["smtp_host"], c["smtp_port"], timeout=30)
+            s.starttls(context=ctx)
+        with s:
+            s.login(c["email"], c["password"])
+            s.send_message(msg)
+    except smtplib.SMTPAuthenticationError:
+        raise ApiError("The mail server didn't accept the password for sending", 401)
+    except smtplib.SMTPRecipientsRefused:
+        raise ApiError("The server refused one of the recipients", 400)
+    except (OSError, smtplib.SMTPException) as e:
+        raise ApiError("Couldn't send: %s" % e.__class__.__name__, 502)
+    # keep a copy in Sent (Gmail and Outlook do this themselves)
+    if not c["smtp_host"].endswith(("gmail.com", "office365.com")):
+        try:
+            sent = next((f["name"] for f in mail_folders()["folders"] if f["special"] == "sent"), None)
+            if sent:
+                with _mail_lock:
+                    m = _imap()
+                    try:
+                        m.append(_q(sent), "(\\Seen)", imaplib.Time2Internaldate(time.time()), msg.as_bytes())
+                    finally:
+                        m.logout()
+        except Exception:
+            pass
+    return {"ok": True}
+
+
 # ------------------------------------------------------------------ HTTP
 
 def S(body, key, typ=str, default=None):
@@ -881,6 +1318,7 @@ ROUTES_GET = {
     "store/status": lambda q: store_status((q.get("id") or [""])[0]),
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
+    "mail/account": lambda q: mail_account_get(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -916,6 +1354,15 @@ ROUTES_POST = {
     "store/app": lambda b: store_app(S(b, "id")),
     "store/job": lambda b: store_job(S(b, "action"), S(b, "id") or ""),
     "store/launch": lambda b: store_launch(S(b, "id")),
+    "mail/account": lambda b: mail_account_set(b),
+    "mail/account/clear": lambda b: mail_account_clear(),
+    "mail/folders": lambda b: mail_folders(),
+    "mail/list": lambda b: mail_list(S(b, "folder"), S(b, "page", int, 0), S(b, "search") or ""),
+    "mail/message": lambda b: mail_message(S(b, "folder"), S(b, "uid")),
+    "mail/attachment": lambda b: mail_attachment(S(b, "folder"), S(b, "uid"), S(b, "index", int, -1)),
+    "mail/flag": lambda b: mail_flag(S(b, "folder"), S(b, "uid"), bool(b.get("seen"))),
+    "mail/move": lambda b: mail_move(S(b, "folder"), S(b, "uid"), S(b, "to")),
+    "mail/send": lambda b: mail_send(b),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
@@ -1067,7 +1514,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             meta = ('<meta name="zurbax-host" content="%s">' % TOKEN).encode()
             data = data.replace(b"<head>", b"<head>\n" + meta, 1)
             csp = ("default-src 'self'; img-src 'self' data: blob: https://dl.flathub.org; style-src 'self' 'unsafe-inline'; "
-                   "script-src 'self'; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; media-src 'self' blob:; frame-src https: http:; font-src 'self'")
+                   "script-src 'self'; connect-src 'self' https://kbkdtitejsexeatyqwbn.supabase.co wss://kbkdtitejsexeatyqwbn.supabase.co; media-src 'self' blob:; frame-src https: http:; font-src 'self'")
             return self.send(200, data, MIME[".html"], {"Content-Security-Policy": csp})
         return self.send(200, data, MIME.get(os.path.splitext(p)[1], "application/octet-stream"))
 

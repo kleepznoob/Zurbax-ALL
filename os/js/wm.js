@@ -68,6 +68,7 @@
   function open(appId, args) {
     const app = Z.apps[appId];
     if (!app) { Z.notify({ title: 'App not found', body: appId }); return null; }
+    if (app.panel) { app.panel(args); return null; } // lives in a shell panel, not a window
     if (app.native && Z.host.real) { // native program on the real OS
       Z.host.launch(app.nativeId || appId, args).catch((e) => Z.notify({ title: 'Could not open ' + app.name, body: e.message, icon: 'info' }));
       return null;

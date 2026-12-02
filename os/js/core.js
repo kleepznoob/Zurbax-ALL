@@ -56,7 +56,7 @@
     largeText: false,
     highContrast: false,
     themedIcons: true,
-    pinned: ['files', 'firefox', 'terminal', 'settings', 'store'],
+    pinned: ['files', 'firefox', 'terminal', 'mail', 'chat', 'settings', 'store'],
     desktopIcons: true,
     userName: 'Zurbax User',
     welcomed: false,
@@ -196,6 +196,22 @@
     maximize: '<rect x="6" y="6" width="12" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="2"/>',
     restore: '<rect x="5" y="8.5" width="10.5" height="10.5" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9 5.5h7a3 3 0 013 3v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     wifi: '<path d="M2.5 9a14 14 0 0119 0M5.5 12.3a9.5 9.5 0 0113 0M8.6 15.5a5 5 0 016.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/>',
+    chat: '<path d="M5 4.5h14a2 2 0 012 2v9a2 2 0 01-2 2h-7l-4.6 3.6c-.5.4-1.4.1-1.4-.6v-3H5a2 2 0 01-2-2v-9a2 2 0 012-2z" fill="currentColor"/><g fill="var(--zi-cut, #000)" opacity=".35"><circle cx="8.5" cy="11" r="1.3"/><circle cx="12" cy="11" r="1.3"/><circle cx="15.5" cy="11" r="1.3"/></g>',
+    mail: '<rect x="3" y="5" width="18" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 7l8 6 8-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    hash: '<path d="M9.5 4l-2 16M16.5 4l-2 16M4.5 9h16M3.5 15h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    send: '<path d="M4 4.8l16.2 6.6c.5.2.5.9 0 1.1L4 19.2c-.5.2-1-.3-.8-.8L6 12 3.2 5.6c-.2-.5.3-1 .8-.8z" fill="currentColor"/><path d="M6 12h6" stroke="var(--sc0, #000)" stroke-width="1.6" stroke-linecap="round" opacity=".6"/>',
+    smile: '<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="9" cy="10" r="1.3" fill="currentColor"/><circle cx="15" cy="10" r="1.3" fill="currentColor"/><path d="M8.3 14.2a4.4 4.4 0 007.4 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    people: '<circle cx="9" cy="8.5" r="3.5" fill="currentColor"/><path d="M2.5 19c.4-3.6 3.1-5.6 6.5-5.6s6.1 2 6.5 5.6z" fill="currentColor"/><circle cx="16.8" cy="9.3" r="2.8" fill="currentColor" opacity=".6"/><path d="M15.4 13.6c3.3-.6 5.8 1.2 6.1 4.6h-4.3c-.2-1.8-.8-3.4-1.8-4.6z" fill="currentColor" opacity=".6"/>',
+    pin: '<path d="M14.5 3.5l6 6-2.3.8-3.6 3.6.4 4-1.6 1.6-3.7-3.7L5 20.5l-1-1 4.7-4.7L5 11.1l1.6-1.6 4 .4 3.6-3.6z" fill="currentColor"/>',
+    reply: '<path d="M10 6L4 11.5 10 17v-3.5c4.5 0 7.5 1.3 10 4.5-.8-5-3.8-8.6-10-9.3z" fill="currentColor"/>',
+    bold: '<path d="M7 4.5h6a3.8 3.8 0 012.4 6.8A4 4 0 0113.8 19.5H7z" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M7 11.6h6.5" stroke="currentColor" stroke-width="2.4"/>',
+    italic: '<path d="M10 4.5h8M6 19.5h8M15 4.5l-6 15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    code: '<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+    at: '<circle cx="12" cy="12" r="3.6" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.6 12v1.4a2.6 2.6 0 005.2 0V12a8.8 8.8 0 10-3.5 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    inbox: '<path d="M3.5 13l2.6-7.2A2 2 0 018 4.5h8a2 2 0 011.9 1.3l2.6 7.2v5a2 2 0 01-2 2h-13a2 2 0 01-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M3.8 13h4.4l1.3 2.5h5l1.3-2.5h4.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>',
+    star: '<path d="M12 3.6l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.5l-5.1 2.8 1.1-5.7-4.3-4 5.8-.7z" fill="currentColor"/>',
+    archive: '<rect x="3.5" y="4.5" width="17" height="4.5" rx="1.2" fill="currentColor"/><path d="M5 10.5h14v7.5a2 2 0 01-2 2H7a2 2 0 01-2-2z" fill="currentColor" opacity=".55"/><path d="M10 13.5h4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
+    key: '<circle cx="8" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 12h8.5M17.5 12v3M20.5 12v2.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     wifiOff: '<path d="M2.5 9a14 14 0 0119 0M8.6 15.5a5 5 0 016.8 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity=".35"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>',
     bluetooth: '<path d="M7 7.5l10 9L12 21V3l5 4.5-10 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
     moon: '<path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z" fill="currentColor"/>',
@@ -342,6 +358,13 @@
     if (app.img) span.appendChild(Z.el('img', { src: app.img, alt: '', draggable: 'false' }));
     else span.innerHTML = Z.icon(app.icon || 'window', Math.round(s * 0.5));
     return span;
+  };
+
+  // Open a web link: a real Firefox window on Zurbax OS, a new tab in the preview.
+  Z.openUrl = function (u) {
+    if (!/^https?:\/\//i.test(String(u))) return;
+    if (Z.host && Z.host.real) Z.host.launch('firefox', [String(u)]).catch(() => {});
+    else window.open(String(u), '_blank', 'noopener,noreferrer');
   };
 
   /* -------------------------------------------------------------- toasts */
