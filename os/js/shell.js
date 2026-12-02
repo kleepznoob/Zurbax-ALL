@@ -98,7 +98,7 @@
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     if (name === 'chat') Z.chat.onShow();
     if (name === 'game') Z.game.onShow();
-    scrim.classList.toggle('soft', name !== 'launcher');
+    scrim.classList.add('soft');   // never dim the desktop behind menus; the scrim only catches outside clicks
     scrim.classList.add('show');
     $('#dock-status').classList.toggle('open', name === 'qs');
     $('#dock-clock').classList.toggle('open', name === 'notifs');
