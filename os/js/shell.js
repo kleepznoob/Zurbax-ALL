@@ -749,8 +749,10 @@
     // First start: no lock screen, the setup screen takes over after the boot animation.
     if (S.get('lockOnStart') && !firstRun) body.classList.add('locked'), body.classList.toggle('need-pass', needPass);
     if (firstRun) body.classList.add('in-setup');
+    // Put the setup screen in place under the boot animation, so the desktop
+    // never shows for a moment between the two.
+    if (firstRun && Z.setup) Z.setup.start();
     (Z.bootAnimation ? Z.bootAnimation().catch(() => {}) : Promise.resolve()).then(() => {
-      if (firstRun && Z.setup) Z.setup.start();
       body.classList.remove('booting');
     });
   }

@@ -1,0 +1,7 @@
+config BR2_PACKAGE_ZURBAX_NOTO
+	bool "zurbax-noto"
+	select BR2_PACKAGE_FONTCONFIG
+	help
+	  Google's Noto Sans fonts for Chinese, Japanese, Korean (Noto
+	  Sans CJK) and Hindi/Devanagari text, so pages and apps in those
+	  languages show letters instead of boxes. SIL OFL 1.1.
