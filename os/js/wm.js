@@ -58,6 +58,12 @@
     win.el.style.zIndex = zTop;
     win.lastFocus = Date.now();
     Z.wm.active = win;
+    // On Zurbax OS native windows float above the shell page: move any that
+    // cover this window out of the way so it really comes to the front.
+    if (Z.host.real && Z.host.yieldTo && !win.minimized) {
+      const r = win.el.getBoundingClientRect();
+      Z.host.yieldTo({ x: r.left, y: r.top, w: r.width, h: r.height });
+    }
     Z.emit('wm:change');
   }
 

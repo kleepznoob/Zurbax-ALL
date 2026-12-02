@@ -394,6 +394,33 @@ def win_action(action, con_id):
     return {"ok": True}
 
 
+def win_yield(rect):
+    """A Zurbax (shell-drawn) window was brought to the front. Native windows
+    always sit above the shell page, so minimise the ones covering it (they
+    stay in the taskbar and come back with one click)."""
+    try:
+        x, y, w, h = (float(rect[k]) for k in ("x", "y", "w", "h"))
+    except (KeyError, TypeError, ValueError):
+        raise ApiError("bad rect")
+    moved = 0
+    for win in windows():
+        r = win.get("rect") or {}
+        if win["hidden"] or not r:
+            continue
+        if r["x"] < x + w and r["x"] + r["width"] > x and r["y"] < y + h and r["y"] + r["height"] > y:
+            try:
+                sway("[con_id=%d]" % win["id"], "move", "scratchpad")
+                moved += 1
+            except ApiError:
+                pass
+    if moved:
+        try:
+            sway(shell_sel(), "focus")
+        except ApiError:
+            pass
+    return {"ok": True, "minimized": moved}
+
+
 def hide_all(on):
     """Overlay/lock: temporarily move native windows away, then bring them back."""
     with _overlay_lock:
@@ -1377,6 +1404,7 @@ ROUTES_GET = {
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
     "win": lambda b: win_action(S(b, "action"), b.get("id")),
+    "win/yield": lambda b: win_yield(b.get("rect") or {}),
     "overlay": lambda b: hide_all(bool(b.get("on"))),
     "lock": lambda b: hide_all(bool(b.get("on"))),
     "power": lambda b: power(S(b, "action")),

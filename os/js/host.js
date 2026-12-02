@@ -33,6 +33,7 @@
     launch: (id, args) => api('launch', { id, args: args || [] }),
     windows: () => api('windows'),
     win: (action, id) => api('win', { action, id }),
+    yieldTo: (rect) => api('win/yield', { rect }).catch(() => {}),
     overlay: (on) => api('overlay', { on: !!on }).catch(() => {}),
     power: (action) => api('power', { action }),
     volume: (v, muted) => api('volume', { value: v, muted: !!muted }),
