@@ -862,6 +862,7 @@ def power(action):
     return {"ok": True}
 
 # ------------------------------------------------------------------ mail (IMAP/SMTP)
+# Parked for a later release: the routes are not registered, so none of this is reachable.
 # One mail account, stored in ~/.config/zurbax/mail.json (mode 0600). The
 # password never goes back to the shell page. Message bodies are returned as
 # plain text only (HTML mail is converted), so nothing remote is ever rendered.
@@ -1318,7 +1319,6 @@ ROUTES_GET = {
     "store/status": lambda q: store_status((q.get("id") or [""])[0]),
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
-    "mail/account": lambda q: mail_account_get(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -1354,15 +1354,6 @@ ROUTES_POST = {
     "store/app": lambda b: store_app(S(b, "id")),
     "store/job": lambda b: store_job(S(b, "action"), S(b, "id") or ""),
     "store/launch": lambda b: store_launch(S(b, "id")),
-    "mail/account": lambda b: mail_account_set(b),
-    "mail/account/clear": lambda b: mail_account_clear(),
-    "mail/folders": lambda b: mail_folders(),
-    "mail/list": lambda b: mail_list(S(b, "folder"), S(b, "page", int, 0), S(b, "search") or ""),
-    "mail/message": lambda b: mail_message(S(b, "folder"), S(b, "uid")),
-    "mail/attachment": lambda b: mail_attachment(S(b, "folder"), S(b, "uid"), S(b, "index", int, -1)),
-    "mail/flag": lambda b: mail_flag(S(b, "folder"), S(b, "uid"), bool(b.get("seen"))),
-    "mail/move": lambda b: mail_move(S(b, "folder"), S(b, "uid"), S(b, "to")),
-    "mail/send": lambda b: mail_send(b),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}

@@ -44,7 +44,7 @@ cp "$BIN/grub-eltorito.img" "$WORK/iso/boot/grub/eltorito.img"
 # UEFI: a small FAT image holding the GRUB EFI binary
 EFI="$WORK/iso/boot/efiboot.img"
 dd if=/dev/zero of="$EFI" bs=1M count=8 status=none
-"$HOSTBIN/mkfs.fat" -n ZURBAXEFI "$EFI" >/dev/null
+"$HOST_DIR/sbin/mkfs.fat" -n ZURBAXEFI "$EFI" >/dev/null
 "$HOSTBIN/mmd" -i "$EFI" ::/EFI ::/EFI/BOOT
 "$HOSTBIN/mcopy" -i "$EFI" "$BIN/efi-part/EFI/BOOT/bootx64.efi" ::/EFI/BOOT/BOOTX64.EFI
 

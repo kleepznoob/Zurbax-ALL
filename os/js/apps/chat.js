@@ -306,8 +306,8 @@
     ui.main.appendChild(el('div', { class: 'ch-welcome' }, [
       el('div', { class: 'ch-hero' }, [
         el('h2', { text: 'Talk with everyone on Zurbax.' }),
-        el('p', { class: 'muted', text: 'Servers, channels, friends and direct messages. Create a free @zurbax.com address and you’re in, on every Zurbax OS computer you sign in to.' }),
-        el('ul', { class: 'ch-perks' }, ['Free forever, no payments', 'Your own name@zurbax.com', 'Join the Zurbax Lounge right away'].map((t) => el('li', {}, [el('span', { html: Z.icon('check', 16) }), t]))),
+        el('p', { class: 'muted', text: 'Servers, channels, friends and direct messages. Pick a username and a password and you’re in, on every Zurbax OS computer you sign in to.' }),
+        el('ul', { class: 'ch-perks' }, ['Free forever, no payments', 'Just a username and a password', 'Join the Zurbax Lounge right away'].map((t) => el('li', {}, [el('span', { html: Z.icon('check', 16) }), t]))),
       ]),
       Z.accountForm({ onDone: () => { S.loaded = false; onShow(); } }),
     ]));
@@ -436,7 +436,7 @@
   }
   let friendTab = 'online';
   function sideFriends() {
-    ui.side.appendChild(el('div', { class: 'ch-side-head' }, [el('div', { class: 'ch-side-title' }, [el('b', { text: 'Friends' }), el('small', { text: myName() + '@' + A.DOMAIN })])]));
+    ui.side.appendChild(el('div', { class: 'ch-side-head' }, [el('div', { class: 'ch-side-title' }, [el('b', { text: 'Friends' }), el('small', { text: '@' + myName() })])]));
     const list = el('div', { class: 'ch-tree' });
     [['online', 'Online'], ['all', 'All friends'], ['pending', 'Pending'], ['add', 'Add friend']].forEach(([k, label]) => {
       const n = k === 'pending' ? pending() : 0;
@@ -752,7 +752,7 @@
       const hue = el('input', { type: 'range', class: 'zr', min: '0', max: '359', value: String(p.avatar_hue || 0) });
       const st = el('select', {}, ['online', 'idle', 'dnd', 'invisible'].map((s) => el('option', { value: s, text: statusLabel(s), selected: s === (p.status || 'online') })));
       const prev = el('div', { class: 'ch-prof-prev' });
-      const paint = () => { prev.innerHTML = ''; const fake = Object.assign({}, p, { id: me(), display_name: dn.value || p.username, avatar_hue: +hue.value, status: st.value }); prev.append(avatar(fake, 72), el('div', {}, [el('b', { class: 'ch-name', style: { '--uh': +hue.value }, text: fake.display_name }), el('div', { class: 'muted', text: p.username + '@' + A.DOMAIN })])); hue.style.setProperty('--p', (hue.value / 359 * 100) + '%'); };
+      const paint = () => { prev.innerHTML = ''; const fake = Object.assign({}, p, { id: me(), display_name: dn.value || p.username, avatar_hue: +hue.value, status: st.value }); prev.append(avatar(fake, 72), el('div', {}, [el('b', { class: 'ch-name', style: { '--uh': +hue.value }, text: fake.display_name }), el('div', { class: 'muted', text: '@' + p.username })])); hue.style.setProperty('--p', (hue.value / 359 * 100) + '%'); };
       [dn, hue, st].forEach((x) => x.addEventListener('input', paint)); paint();
       const msg = el('div', { class: 'acct-err' });
       box.append(prev,
@@ -767,14 +767,14 @@
       const pw2 = el('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Repeat new password' });
       const msg = el('div', { class: 'acct-err' });
       box.append(
-        el('div', { class: 'ch-card' }, [el('span', { html: Z.icon('mail', 22) }), el('div', {}, [el('b', { text: A.email() }), el('div', { class: 'muted', text: p.has_mailbox ? 'Mailbox active · open the Mail app' : 'Chat account · mailbox not set up on the mail server yet' })])]),
+        el('div', { class: 'ch-card' }, [el('span', { html: Z.icon('user', 22) }), el('div', {}, [el('b', { text: '@' + myName() }), el('div', { class: 'muted', text: 'Your Zurbax account' })])]),
         field('Change password', el('div', { class: 'ch-col' }, [pw, pw2])), msg,
         el('div', { class: 'ch-row' }, [
           el('button', { class: 'btn tonal', text: 'Update password', onclick: async () => {
             msg.textContent = ''; msg.classList.remove('ok');
             if (pw.value.length < 8) return (msg.textContent = 'Use at least 8 characters.');
             if (pw.value !== pw2.value) return (msg.textContent = 'The passwords don’t match.');
-            try { await A.changePassword(pw.value); msg.classList.add('ok'); msg.textContent = 'Password updated for Chat. If you have a mailbox, change it in webmail too.'; pw.value = pw2.value = ''; } catch (e) { msg.textContent = e.message; }
+            try { await A.changePassword(pw.value); msg.classList.add('ok'); msg.textContent = 'Password updated.'; pw.value = pw2.value = ''; } catch (e) { msg.textContent = e.message; }
           } }),
           el('button', { class: 'btn outlined', html: Z.icon('logout', 18) + 'Sign out', onclick: async () => { unsubscribe(); resetState(); await A.signOut(); onShow(); } }),
         ]));
@@ -864,7 +864,7 @@
       el('div', { class: 'ch-pc' }, [
         avatar(p, 64),
         el('b', { class: 'ch-name', style: { '--uh': p.avatar_hue }, text: p.display_name || p.username }),
-        el('div', { class: 'muted', text: p.username + '@' + A.DOMAIN }),
+        el('div', { class: 'muted', text: '@' + p.username }),
         p.bio ? el('p', { text: p.bio }) : null,
         uid === me() ? null : el('div', { class: 'ch-row' }, [
           fr && fr.status === 'accepted' ? el('button', { class: 'btn filled', html: Z.icon('chat', 18) + 'Message', onclick: () => { closePopover(); openDM(uid); } })

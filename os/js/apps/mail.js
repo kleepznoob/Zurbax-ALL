@@ -1,4 +1,4 @@
-/* Zurbax OS - Mail.
+/* Zurbax OS - Mail (parked for a later release: not loaded by index.html).
  * On Zurbax OS it talks IMAP/SMTP through zurbax-hostd (works with a
  * name@zurbax.com mailbox, Gmail, Outlook or any other provider).
  * Mail bodies arrive as plain text and are shown as text, never as HTML.

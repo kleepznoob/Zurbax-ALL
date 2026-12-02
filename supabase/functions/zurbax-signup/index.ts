@@ -1,7 +1,8 @@
-// zurbax-signup: create a Zurbax account (name@zurbax.com) for Zurbax Chat + Mail.
+// zurbax-signup: create a Zurbax account (username + password) for Zurbax Chat.
+// Internally the auth system needs an address, so it is stored as username@zurbax.com.
 // Public endpoint (no JWT): it does its own validation and rate limiting.
-// If the CPANEL_USER and CPANEL_TOKEN secrets are set, it also creates the real
-// mailbox on the zurbax.com mail server; otherwise only the chat account is made.
+// Mailboxes are parked for a later release (MAILBOXES = false). When turned on
+// and the CPANEL_USER / CPANEL_TOKEN secrets are set, it also creates a mailbox.
 import { createClient } from "npm:@supabase/supabase-js@2.49.4";
 
 const cors = {
@@ -17,6 +18,7 @@ const RESERVED = new Set(["admin", "administrator", "root", "postmaster", "hostm
   "support", "help", "info", "noreply", "no-reply", "mail", "mailer-daemon", "zurbax", "system", "official", "staff",
   "billing", "sales", "contact", "news", "team", "moderator", "mod", "everyone", "here"]);
 const DAILY_LIMIT = 3;
+const MAILBOXES = false; // email comes later
 const MAILBOX_QUOTA_MB = 500;
 
 async function sha256(s: string) {
@@ -26,7 +28,7 @@ async function sha256(s: string) {
 
 async function cpanel(fn: string, params: Record<string, string>) {
   const user = Deno.env.get("CPANEL_USER"), token = Deno.env.get("CPANEL_TOKEN");
-  if (!user || !token) return null; // mailbox creation not configured
+  if (!MAILBOXES || !user || !token) return null; // mailbox creation off / not configured
   const host = Deno.env.get("CPANEL_HOST") ?? "cpanel.zurbax.com";
   const r = await fetch(`https://${host}:2083/execute/Email/${fn}`, {
     method: "POST",
@@ -61,7 +63,7 @@ Deno.serve(async (req) => {
   if ((count ?? 0) >= DAILY_LIMIT) return json({ error: "Too many new accounts from this network today. Try again tomorrow." }, 429);
 
   const { data: taken } = await admin.from("profiles").select("id").eq("username", username).maybeSingle();
-  if (taken) return json({ error: `${username}@zurbax.com is already taken.` }, 409);
+  if (taken) return json({ error: `The username ${username} is already taken.` }, 409);
 
   const email = `${username}@zurbax.com`;
   let hasMailbox = false;
@@ -95,5 +97,5 @@ Deno.serve(async (req) => {
     return json({ error: error.message }, 400);
   }
   await admin.from("signup_log").insert({ ip_hash: ipHash });
-  return json({ ok: true, email, mailbox: hasMailbox });
+  return json({ ok: true, username, mailbox: hasMailbox });
 });

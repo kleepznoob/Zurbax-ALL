@@ -1,7 +1,8 @@
-/* Zurbax OS - Zurbax account (name@zurbax.com).
- * One account for Zurbax Chat and Mail. Accounts are created by the
- * zurbax-signup function (rate limited, username rules, optional real mailbox);
- * after that the session is kept, so Chat signs you in automatically.
+/* Zurbax OS - Zurbax account (just a username and a password).
+ * Accounts are created by the zurbax-signup function (rate limited, username
+ * rules); after that the session is kept, so Chat signs you in automatically.
+ * Internally the auth system needs an address, so a username maps to
+ * username@zurbax.com, but nothing in the UI shows or uses it as email.
  */
 (function () {
   'use strict';
@@ -44,16 +45,7 @@
     });
   }
 
-  const toEmail = (name) => {
-    name = String(name || '').trim().toLowerCase();
-    return name.includes('@') ? name : name + '@' + DOMAIN;
-  };
-
-  // Mail on the real OS reads the same credentials (kept by hostd, mode 0600).
-  async function rememberForMail(email, password) {
-    if (!Z.host.real || !Z.host.mail) return;
-    try { await Z.host.mail.setAccount({ email, password, zurbax: true }); } catch (e) { /* Mail can be set up later */ }
-  }
+  const toEmail = (name) => String(name || '').trim().toLowerCase().replace(/^@/, '').split('@')[0] + '@' + DOMAIN;
 
   Z.account = {
     DOMAIN, USERNAME,
@@ -61,7 +53,7 @@
     get state() { return state; },
     available: () => !!sb,
     signedIn: () => !!state.user,
-    email: () => state.user ? state.user.email : null,
+    username: () => (state.profile && state.profile.username) || (state.user ? state.user.email.split('@')[0] : null),
     toEmail,
     async signUp({ username, password, displayName }) {
       if (!sb) throw new Error('Zurbax accounts need an internet connection.');
@@ -73,7 +65,7 @@
       let j = {};
       try { j = await r.json(); } catch (e) { /* */ }
       if (!r.ok || !j.ok) throw new Error(j.error || 'Could not create the account (HTTP ' + r.status + ').');
-      await Z.account.signIn(j.email, password);
+      await Z.account.signIn(username, password);
       return j;
     },
     async signIn(name, password) {
@@ -82,7 +74,6 @@
       const { data, error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw new Error(error.message === 'Invalid login credentials' ? 'Wrong username or password.' : error.message);
       state.user = data.user; await loadProfile(); changed();
-      rememberForMail(email, password);
       return state;
     },
     async signOut() {
@@ -101,7 +92,7 @@
     },
   };
 
-  // A small sign-in / create-account form used by Chat, Mail, Settings and Setup.
+  // A small sign-in / create-account form (username + password).
   // opts: { compact, onDone, title }
   Z.accountForm = function (opts) {
     const o = opts || {};
@@ -116,7 +107,7 @@
       const pw2 = el('input', { type: 'password', autocomplete: 'new-password', placeholder: 'Repeat password', 'aria-label': 'Repeat password' });
       const err = el('div', { class: 'acct-err', role: 'alert' });
       const go = el('button', { class: 'btn filled', type: 'submit', text: mode === 'create' ? 'Create account' : 'Sign in' });
-      const addr = el('div', { class: 'acct-addr' }, [user, el('span', { text: '@' + DOMAIN })]);
+      const addr = el('div', { class: 'acct-addr' }, [el('span', { text: '@' }), user]);
       const form = el('form', { class: 'acct-fields', novalidate: true }, mode === 'create'
         ? [addr, disp, pw, pw2, err, go]
         : [addr, pw, err, go]);
@@ -133,7 +124,7 @@
         try {
           if (mode === 'create') {
             const r = await Z.account.signUp({ username: u, password: pw.value, displayName: disp.value.trim() });
-            Z.notify({ title: 'Welcome to Zurbax, ' + u + '!', body: r.mailbox ? r.email + ' is ready in Mail and Chat.' : 'You’re signed in to Zurbax Chat as ' + r.email + '.', icon: 'chat', app: 'Zurbax account' });
+            Z.notify({ title: 'Welcome to Zurbax, ' + u + '!', body: 'You’re signed in to Zurbax Chat as @' + u + '.', icon: 'chat', app: 'Zurbax account' });
           } else await Z.account.signIn(u, pw.value);
           if (o.onDone) o.onDone();
         } catch (ex) {
@@ -142,10 +133,10 @@
       });
       root.appendChild(el('div', { class: 'acct-head' }, [
         el('div', { class: 'acct-logo', html: Z.logoSVG(44) }),
-        el('h3', { text: o.title || (mode === 'create' ? 'Get your free @' + DOMAIN + ' account' : 'Sign in to Zurbax') }),
+        el('h3', { text: o.title || (mode === 'create' ? 'Create your Zurbax account' : 'Sign in to Zurbax') }),
         el('p', { class: 'muted', text: mode === 'create'
-          ? 'One account for Zurbax Chat and Mail. Free, no payments, ever.'
-          : 'Use your Zurbax username (or full @' + DOMAIN + ' address).' }),
+          ? 'Pick a username and a password. Free, no payments, ever.'
+          : 'Use your Zurbax username and password.' }),
       ]));
       root.appendChild(form);
       root.appendChild(el('button', { class: 'btn text acct-switch', type: 'button',
