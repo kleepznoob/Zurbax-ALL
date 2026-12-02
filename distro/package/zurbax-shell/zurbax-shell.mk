@@ -22,6 +22,7 @@ define ZURBAX_SHELL_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0644 $(@D)/files/sway.conf $(TARGET_DIR)/etc/zurbax/sway.conf
 	mkdir -p $(TARGET_DIR)/etc/zurbax/sway.d
 	$(INSTALL) -D -m 0644 $(@D)/files/user.js $(TARGET_DIR)/usr/share/zurbax/firefox-shell/user.js
+	$(INSTALL) -D -m 0644 $(@D)/files/userChrome.css $(TARGET_DIR)/usr/share/zurbax/firefox-shell/userChrome.css
 endef
 
 $(eval $(generic-package))

@@ -9,6 +9,7 @@ P="$HOME/.cache/zurbax/shell-profile"
 RUN="$XDG_RUNTIME_DIR/zurbax"
 mkdir -p "$P" "$RUN"
 cp -f /usr/share/zurbax/firefox-shell/user.js "$P/user.js"
+mkdir -p "$P/chrome" && cp -f /usr/share/zurbax/firefox-shell/userChrome.css "$P/chrome/userChrome.css"
 if [ "$WLR_RENDERER" != "pixman" ]; then
 	# A real GPU is driving the screen: let Firefox use it fully.
 	cat >>"$P/user.js" <<'EOF'

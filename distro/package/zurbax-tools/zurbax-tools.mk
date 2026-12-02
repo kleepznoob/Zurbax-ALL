@@ -16,7 +16,7 @@ define ZURBAX_TOOLS_BUILD_CMDS
 endef
 
 define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
-	for f in zurbax zfetch zpkg zbridge zurbax-anticheat-check zurbax-webtool; do \
+	for f in zurbax zfetch zpkg zbridge zurbax-anticheat-check; do \
 		$(INSTALL) -D -m 0755 $(@D)/files/$$f $(TARGET_DIR)/usr/bin/$$f || exit 1; \
 	done
 	$(INSTALL) -D -m 0644 $(@D)/files/zfetch-logo.ans $(TARGET_DIR)/usr/share/zurbax/zfetch-logo.ans
@@ -30,7 +30,6 @@ define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-flatpak-gpu $(TARGET_DIR)/usr/libexec/zurbax/zurbax-flatpak-gpu
 	$(INSTALL) -D -m 0755 $(@D)/zurbax-checkpass $(TARGET_DIR)/usr/libexec/zurbax/zurbax-checkpass
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge.svg $(TARGET_DIR)/usr/share/icons/hicolor/scalable/apps/zbridge.svg
-	$(INSTALL) -D -m 0644 $(@D)/files/zurbax-usb.svg $(TARGET_DIR)/usr/share/icons/hicolor/scalable/apps/zurbax-usb.svg
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge-open.desktop $(TARGET_DIR)/usr/share/applications/zbridge-open.desktop
 endef
 

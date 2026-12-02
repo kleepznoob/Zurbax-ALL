@@ -51,3 +51,4 @@ user_pref("browser.display.background_color", "#12121a");
 user_pref("browser.display.background_color.dark", "#12121a");
 user_pref("browser.startup.blankWindow", false);
 user_pref("browser.startup.preXulSkeletonUI", false);
+user_pref("toolkit.legacyUserProfileCustomizations.stylesheets", true);

@@ -145,7 +145,7 @@ if [ "$user" != "$LIVE_USER" ]; then
 fi
 sed -i -E "s/^($user:[^:]*:[^:]*:[^:]*:)[^:]*/\1$fullname/" "$T/etc/passwd"
 echo "$user" > "$T/etc/zurbax/session-user"
-rm -f "$T/etc/sudoers.d/10-live"
+rm -f "$T/etc/sudoers.d/90-live" "$T/etc/sudoers.d/10-live"
 for m in dev dev/pts proc sys run; do mount --bind "/$m" "$T/$m"; done
 [ -d /sys/firmware/efi/efivars ] && mount --bind /sys/firmware/efi/efivars "$T/sys/firmware/efi/efivars" 2>/dev/null || true
 printf '%s:%s\n' "$user" "$pw1" | chroot "$T" chpasswd -c SHA512 || die "could not set the password"

@@ -16,7 +16,7 @@ for r in $refs; do flatpak info --system "$r" >/dev/null 2>&1 || missing="$missi
 [ -n "$missing" ] || exit 0
 # wait up to 30 minutes for a connection
 i=0
-until wget -q --spider https://dl.flathub.org/ 2>/dev/null; do
+until curl -sfI --max-time 15 -o /dev/null https://dl.flathub.org/ 2>/dev/null; do
 	i=$((i + 1)); [ $i -gt 180 ] && exit 0
 	sleep 10
 done

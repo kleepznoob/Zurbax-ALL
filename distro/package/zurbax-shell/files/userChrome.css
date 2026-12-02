@@ -1,0 +1,8 @@
+/* Zurbax shell profile only: the shell is a full-screen page, so none of
+   Firefox's own toolbars, tabs or bars are ever shown, even for a moment
+   after a restart. */
+#navigator-toolbox, #titlebar, #TabsToolbar, #nav-bar, #PersonalToolbar,
+#fullscr-toggler, #sidebar-box, #sidebar-splitter, findbar, .browserSidebarContainer > .notificationbox-stack > notification-message {
+	display: none !important;
+}
+#browser, #tabbrowser-tabbox, #tabbrowser-tabpanels { margin: 0 !important; padding: 0 !important; }
