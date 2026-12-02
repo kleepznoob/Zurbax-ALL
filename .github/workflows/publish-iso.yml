@@ -49,9 +49,12 @@ jobs:
             title='Zurbax OS 1.0 "Chill" — Full edition'
             what="Zurbax OS 1.0 \"Chill\", **Full edition** (${gb} GB): everything in the standard ISO plus 17 apps ready to use offline — LibreOffice, GIMP, Inkscape, Krita, Blender, VLC, OBS Studio, Audacity, Kdenlive, Steam, Heroic, Lutris, RetroArch, Prism Launcher, VSCodium, GitHub Desktop and Meld."
           fi
+          mapfile -t chunks < <(ls iso/"$ISO".chunk* | sort -V)
           split_note=""
           if [ "$SIZE" -ge 2000000000 ]; then
-            split_note=$'\n\nThe ISO is bigger than GitHub'"'"$'s 2 GB file limit, so it comes in parts. Download all parts, then join them:\n- Windows (Command Prompt, in the download folder): `copy /b '"$ISO"'.part0 + '"$ISO"'.part1 + '"$ISO"'.part2 + '"$ISO"'.part3 '"$ISO"'`\n- macOS / Linux: `cat '"$ISO"'.part* > '"$ISO"'`'
+            parts=$(( (${#chunks[@]} + 20) / 21 ))
+            win="$ISO.part0"; for ((k=1; k<parts; k++)); do win="$win + $ISO.part$k"; done
+            split_note=$'\n\nThe ISO is bigger than GitHub'"'"$'s 2 GB file limit, so it comes in '"$parts"$' parts. Download all of them, then join them:\n- Windows (Command Prompt, in the download folder): `copy /b '"$win $ISO"'`\n- macOS / Linux: `cat '"$ISO"'.part* > '"$ISO"'`'
           fi
           notes="${what}${split_note}
 
@@ -68,16 +71,16 @@ jobs:
           gh release delete "$TAG" --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
           gh release create "$TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA" iso/"$ISO".sha256
           if [ "$SIZE" -lt 2000000000 ]; then
-            cat $(ls iso/"$ISO".chunk* | sort -V) > "$ISO"
+            cat "${chunks[@]}" > "$ISO"
             gh release upload "$TAG" --repo "$REPO" "$ISO"
             exit 0
           fi
-          # Build, upload and delete one 1.9 GB part at a time.
-          part=$((1900*1024*1024)); n=0; off=0
-          while [ "$off" -lt "$SIZE" ]; do
-            cat $(ls iso/"$ISO".chunk* | sort -V) | tail -c +$((off+1)) | head -c "$part" > "$ISO.part$n"
+          # Build, upload and delete one part (21 chunks, 1.89 GB) at a time.
+          n=0
+          for ((i=0; i<${#chunks[@]}; i+=21)); do
+            cat "${chunks[@]:i:21}" > "$ISO.part$n"
             ls -l "$ISO.part$n"
             gh release upload "$TAG" --repo "$REPO" "$ISO.part$n"
             rm -f "$ISO.part$n"
-            off=$((off+part)); n=$((n+1))
+            n=$((n+1))
           done
