@@ -21,6 +21,20 @@ mkdir -p "$HOME/.cache/zurbax"
 # Some virtual GPUs (VirtualBox, VMware without 3D) expose a DRM device that
 # sway's GPU renderer can't use. If sway dies within a few seconds, the next
 # start (zinit restarts us) uses software rendering for the rest of this boot.
+# Use the real GPU, not the firmware framebuffer (simpledrm) that exists from
+# early boot. GPU drivers (i915, amdgpu, nouveau...) load a moment later, so
+# wait up to 10 s for one; if none shows up we keep simpledrm + software.
+gpu=""
+for i in $(seq 1 50); do
+	for c in /dev/dri/card*; do
+		[ -e "$c" ] || continue
+		drv=$(basename "$(readlink -f "/sys/class/drm/$(basename "$c")/device/driver" 2>/dev/null)" 2>/dev/null)
+		case "$drv" in simple-framebuffer|simpledrm|efi-framebuffer|vesa-framebuffer|"") ;; *) gpu="$gpu${gpu:+:}$c" ;; esac
+	done
+	[ -n "$gpu" ] && break
+	sleep 0.2
+done
+[ -n "$gpu" ] && export WLR_DRM_DEVICES="$gpu"
 SW="$XDG_RUNTIME_DIR/zurbax-software-render"
 if [ -e "$SW" ] || ! ls /dev/dri/card* >/dev/null 2>&1; then
 	export WLR_RENDERER=pixman WLR_NO_HARDWARE_CURSORS=1

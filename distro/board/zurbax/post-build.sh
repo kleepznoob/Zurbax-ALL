@@ -42,3 +42,16 @@ rm -f "$TARGET/var/lib/zpkg/.keep" "$TARGET/live/medium/.keep" "$TARGET/live/sfs
 
 # fonts cache is built at first boot by fontconfig; make sure dirs exist
 mkdir -p "$TARGET/var/cache/fontconfig" "$TARGET/var/cache/zpkg"
+
+# NVIDIA GPU firmware (GSP/ACR/graphics) so the open-source nouveau driver can
+# drive GTX 16xx / RTX cards properly. Buildroot's linux-firmware package has
+# no option for it, so take it from the same linux-firmware release.
+FWTAR=$(ls "$(dirname "$0")"/../../../.dl/linux-firmware/linux-firmware-*.tar.xz 2>/dev/null | head -1)
+if [ -n "$FWTAR" ]; then
+	mkdir -p "$TARGET/lib/firmware"
+	tar -xJf "$FWTAR" -C "$TARGET/lib/firmware" --strip-components=1 --wildcards '*/nvidia/*'
+	echo "post-build: added NVIDIA firmware from $(basename "$FWTAR")"
+else
+	echo "post-build: WARNING linux-firmware tarball not found, no NVIDIA firmware" >&2
+fi
+

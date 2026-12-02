@@ -19,8 +19,7 @@ user_pref("middlemouse.paste", false);
 user_pref("ui.key.menuAccessKeyFocuses", false);
 user_pref("permissions.default.shortcuts", 2);
 user_pref("dom.disable_beforeunload", false);
-user_pref("gfx.webrender.all", true);
-user_pref("layers.acceleration.force-enabled", true);
+// GPU use is auto-detected (forcing it broke machines without a working GPU).
 user_pref("widget.wayland.vsync.enabled", true);
 user_pref("datareporting.healthreport.uploadEnabled", false);
 user_pref("datareporting.policy.dataSubmissionEnabled", false);
