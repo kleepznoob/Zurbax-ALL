@@ -1,5 +1,5 @@
 # Admins (wheel) can use sudo with their password.
 %wheel ALL=(ALL:ALL) ALL
-# Desktop power buttons and removable drives (USB sticks) work without a password.
+# Desktop power buttons, removable drives (USB sticks) and the time zone work without a password.
 # This must come after the line above: sudo uses the last rule that matches.
-%wheel ALL=(root) NOPASSWD: /usr/bin/zctl poweroff, /usr/bin/zctl reboot, /usr/libexec/zurbax/zurbax-suspend, /usr/libexec/zurbax/zurbax-perf performance, /usr/libexec/zurbax/zurbax-perf balanced, /usr/libexec/zurbax/zurbax-security firewall on, /usr/libexec/zurbax/zurbax-security firewall off, /usr/libexec/zurbax/zurbax-security firewall status, /usr/libexec/zurbax/zurbax-mount
+%wheel ALL=(root) NOPASSWD: /usr/bin/zctl poweroff, /usr/bin/zctl reboot, /usr/libexec/zurbax/zurbax-suspend, /usr/libexec/zurbax/zurbax-perf performance, /usr/libexec/zurbax/zurbax-perf balanced, /usr/libexec/zurbax/zurbax-security firewall on, /usr/libexec/zurbax/zurbax-security firewall off, /usr/libexec/zurbax/zurbax-security firewall status, /usr/libexec/zurbax/zurbax-mount, /usr/libexec/zurbax/zurbax-timezone

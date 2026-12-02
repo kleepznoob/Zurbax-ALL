@@ -8,6 +8,7 @@
   const PAGES = [
     ['account', 'Zurbax account', 'user'],
     ['network', 'Network & internet', 'wifi'],
+    ['bluetooth', 'Bluetooth & devices', 'bluetooth'],
     ['style', 'Wallpaper & style', 'palette'],
     ['display', 'Display', 'display'],
     ['sound', 'Sound', 'volume'],
@@ -21,7 +22,7 @@
     ['power', 'Power & battery', 'battery'],
     ['shortcuts', 'Keyboard shortcuts', 'key'],
     ['access', 'Accessibility', 'access'],
-    ['system', 'System & time', 'clock'],
+    ['system', 'Time & language', 'clock'],
     ['about', 'About Zurbax OS', 'info'],
   ];
 
@@ -103,6 +104,32 @@
   }
   const infoRow = (title, sub, icon, onclick) => el(onclick ? 'button' : 'div', { class: 'li', onclick }, [icon ? el('span', { html: Z.icon(icon, 22) }) : null, el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), sub != null ? el('div', { class: 'li-sub', text: sub }) : null])]);
   const list = (rows) => el('div', { class: 'list' }, rows);
+  // A row with a drop-down: options [[value, label]], onChange(value) may return a promise.
+  function selectRow(title, sub, icon, options, current, onChange) {
+    const sel = el('select', { class: 'field', style: { height: '40px', maxWidth: '280px' }, 'aria-label': title });
+    options.forEach(([v, l]) => sel.appendChild(el('option', { value: String(v), text: l })));
+    sel.value = String(current);
+    let last = sel.value;
+    sel.addEventListener('change', async () => {
+      sel.disabled = true;
+      try { const ok = await onChange(sel.value); if (ok === false) sel.value = last; else last = sel.value; }
+      catch (e) { sel.value = last; Z.notify({ title: title, body: e.message, icon: icon || 'info' }); }
+      sel.disabled = false;
+    });
+    return el('div', { class: 'li' }, [icon ? el('span', { html: Z.icon(icon, 22) }) : null, el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), sub ? el('div', { class: 'li-sub', text: sub }) : null]), sel]);
+  }
+  // Windows-style "Keep these display settings?" that undoes the change after 15 s.
+  function keepDialog(revert) {
+    return new Promise((resolve) => {
+      let n = 15, done = false;
+      const p = Z.confirmDialog('Keep these display settings?', 'Going back to the previous settings in ' + n + ' seconds.', 'Keep changes');
+      const t = setInterval(() => {
+        n--; const msg = document.querySelector('.dialog-wrap.confirm .dialog p'); if (msg) msg.textContent = 'Going back to the previous settings in ' + n + ' seconds.';
+        if (n <= 0) { clearInterval(t); const c = document.querySelector('.dialog-wrap.confirm .btn.text'); if (c) c.click(); }
+      }, 1000);
+      p.then(async (keep) => { clearInterval(t); if (done) return; done = true; if (!keep) await revert(); resolve(keep); });
+    });
+  }
   const h3 = (t) => el('h3', { text: t });
 
   // ------------------------------------------------------------------ pages
@@ -162,12 +189,42 @@
         switchRow('Night Light', 'Warmer colours to help you sleep', 'nightLight'),
         segRow('Dark theme', null, 'dark', [['light', 'Off'], ['auto', 'Auto'], ['dark', 'On']]),
       ]));
-      page.appendChild(h3('Screen'));
       const dpr = window.devicePixelRatio || 1;
-      page.appendChild(list([
-        infoRow('Resolution', Math.round(screen.width * dpr) + ' × ' + Math.round(screen.height * dpr), 'display'),
-        infoRow('Scale', Math.round(dpr * 100) + '%' + (Z.host.real ? ' · change with `zurbax display scale <n>`' : ''), 'display'),
-      ]));
+      if (!Z.host.real) {
+        page.appendChild(h3('Screen'));
+        page.appendChild(list([
+          infoRow('Resolution', Math.round(screen.width * dpr) + ' × ' + Math.round(screen.height * dpr), 'display'),
+          infoRow('Scale', Math.round(dpr * 100) + '%', 'display'),
+        ]));
+        return;
+      }
+      const box = el('div');
+      page.appendChild(box);
+      const draw = async () => {
+        let info;
+        try { info = await Z.host.display(); } catch (e) { box.innerHTML = ''; box.appendChild(list([infoRow('Couldn’t read the screens', e.message, 'info')])); return; }
+        box.innerHTML = '';
+        info.outputs.forEach((o) => {
+          box.appendChild(h3(info.outputs.length > 1 ? o.label : 'Screen'));
+          const modes = o.modes.map((m) => [m.id, m.w + ' × ' + m.h + ' · ' + m.hz + ' Hz']);
+          if (o.mode && !modes.some((m) => m[0] === o.mode)) modes.unshift([o.mode, o.mode.replace(/@.*/, '').replace('x', ' × ')]);
+          const scales = [[1, '100%'], [1.25, '125%'], [1.5, '150%'], [1.75, '175%'], [2, '200%']];
+          if (!scales.some((x) => x[0] === o.scale)) scales.push([o.scale, Math.round(o.scale * 100) + '%']);
+          box.appendChild(list([
+            selectRow('Resolution', 'Your screen’s best setting is first', 'display', modes, o.mode, async (v) => {
+              const old = o.mode; await Z.host.displaySet(o.name, v, null);
+              const keep = await keepDialog(() => Z.host.displaySet(o.name, old, null));
+              draw(); return keep;
+            }),
+            selectRow('Scale', 'Makes text, apps and the desktop bigger', 'display', scales, o.scale, async (v) => {
+              const old = o.scale; await Z.host.displaySet(o.name, null, +v);
+              const keep = await keepDialog(() => Z.host.displaySet(o.name, null, old));
+              draw(); return keep;
+            }),
+          ]));
+        });
+      };
+      draw();
     },
 
     sound(page) {
@@ -175,6 +232,17 @@
         sliderRow('Volume', 'volume', 'volume', 0, 100),
         switchRow('Mute', null, 'muted'),
       ]));
+      if (Z.host.real) {
+        const out = el('div');
+        page.appendChild(h3('Output'));
+        page.appendChild(out);
+        Z.host.soundOutputs().then((r) => {
+          const outs = r.outputs || [];
+          if (!outs.length) { out.appendChild(list([infoRow('No speakers or headphones found', null, 'volume')])); return; }
+          const cur = (outs.find((o) => o.default) || outs[0]).id;
+          out.appendChild(list([selectRow('Play sound through', null, 'volume', outs.map((o) => [o.id, o.name]), cur, (v) => Z.host.soundOutput(+v))]));
+        }).catch((e) => out.appendChild(list([infoRow('Couldn’t read the sound devices', e.message, 'info')])));
+      }
       page.appendChild(h3('Test'));
       page.appendChild(list([infoRow('Play a test chime', 'Uses your default output', 'play', () => chime())]));
     },
@@ -218,6 +286,54 @@
       };
       draw();
       page.appendChild(box);
+      if (Z.host.real) {
+        page.appendChild(h3('Default apps'));
+        const defs = el('div', { class: 'list' });
+        page.appendChild(defs);
+        const drawDefs = (r) => {
+          defs.innerHTML = '';
+          if (!r.defaults.length) { defs.appendChild(infoRow('No default apps chosen yet', 'In Files, right-click a file › Open with… › Always use this app', 'apps')); return; }
+          r.defaults.forEach((d) => defs.appendChild(el('div', { class: 'li' }, [
+            el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: d.name }), el('div', { class: 'li-sub', text: d.mime })]),
+            el('button', { class: 'btn text', text: 'Reset', onclick: () => Z.host.clearDefault(d.mime).then(drawDefs) }),
+          ])));
+        };
+        Z.host.fileDefaults().then(drawDefs).catch(() => {});
+      }
+    },
+
+    bluetooth(page) {
+      page.appendChild(list([switchRow('Bluetooth', null, 'bluetooth', (v) => Z.host.real && Z.host.btPower(v).then(() => setTimeout(refresh, 800)).catch((e) => Z.notify({ title: 'Bluetooth', body: e.message, icon: 'bluetooth' })))]));
+      if (!Z.host.real) return;
+      const head = el('h3', { text: 'Devices' });
+      const devs = el('div', { class: 'list' });
+      const scanBtn = el('button', { class: 'btn tonal', html: Z.icon('refresh', 18) + 'Add device', onclick: async () => {
+        scanBtn.disabled = true; scanBtn.lastChild.textContent = 'Looking for devices…';
+        try { draw(await Z.host.btScan()); } catch (e) { Z.notify({ title: 'Bluetooth', body: e.message, icon: 'bluetooth' }); }
+        scanBtn.disabled = false; scanBtn.lastChild.textContent = 'Add device';
+      } });
+      page.append(head, devs, el('p', { class: 'muted', style: { margin: '10px 4px' }, text: 'Put your headphones, mouse or controller in pairing mode, then press Add device and click it in the list.' }), scanBtn);
+      function draw(r) {
+        devs.innerHTML = '';
+        if (!r.available) { devs.appendChild(infoRow('No Bluetooth adapter found', null, 'bluetooth')); scanBtn.style.display = 'none'; return; }
+        if (!r.powered) { devs.appendChild(infoRow('Bluetooth is off', null, 'bluetooth')); return; }
+        if (!r.devices.length) devs.appendChild(infoRow('No devices yet', null, 'bluetooth'));
+        r.devices.forEach((d) => {
+          const act = async (a, label) => {
+            Z.notify({ title: label + ' ' + d.name + '…', icon: 'bluetooth' });
+            try { draw(await Z.host.btDevice(a, d.mac)); } catch (e) { Z.notify({ title: 'Bluetooth', body: e.message, icon: 'bluetooth' }); }
+          };
+          devs.appendChild(el('div', { class: 'li' }, [
+            el('span', { html: Z.icon('bluetooth', 22) }),
+            el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: d.name }), el('div', { class: 'li-sub', text: d.connected ? 'Connected' : d.paired ? 'Paired' : 'Not paired' })]),
+            d.connected ? el('button', { class: 'btn text', text: 'Disconnect', onclick: () => act('disconnect', 'Disconnecting') })
+              : el('button', { class: 'btn tonal', text: d.paired ? 'Connect' : 'Pair', onclick: () => act('connect', d.paired ? 'Connecting' : 'Pairing with') }),
+            d.paired ? el('button', { class: 'btn text', text: 'Remove', onclick: () => act('remove', 'Removing') }) : null,
+          ]));
+        });
+      }
+      const refresh = () => Z.host.btDevices().then(draw).catch(() => {});
+      refresh();
     },
 
     windows(page) {
@@ -265,9 +381,24 @@
         switchRow('Show seconds in the status bar', null, 'showSeconds'),
         switchRow('Lock screen on start', null, 'lockOnStart'),
       ]));
+      if (Z.host.real) {
+        const tzBox = el('div'); page.appendChild(tzBox);
+        Z.host.timezone().then((r) => {
+          tzBox.appendChild(list([selectRow('Time zone', null, 'clock', r.zones.map((z) => [z, z.replace(/_/g, ' ')]), r.zone, async (v) => {
+            await Z.host.timezoneSet(v);
+            // the desktop reads the time zone when it starts
+            if (await Z.confirmDialog('Time zone changed', 'Restart the desktop now so the clock uses it? Your open apps stay open.', 'Restart desktop')) Z.host.restartShell();
+          })]));
+        }).catch(() => {});
+        page.appendChild(h3('Keyboard'));
+        const kbBox = el('div'); page.appendChild(kbBox);
+        Z.host.keyboard().then((r) => {
+          kbBox.appendChild(list([selectRow('Keyboard layout', 'Takes effect right away', 'key', r.layouts.map((l) => [l.id, l.name]), r.layout, (v) => Z.host.keyboardSet(v))]));
+        }).catch(() => {});
+      }
       page.appendChild(h3('Reset'));
       page.appendChild(list([infoRow('Reset all settings', 'Wallpaper, colours, taskbar and preferences', 'restart', () => {
-        if (confirm('Reset all Zurbax settings to default?')) { S.replace({ welcomed: true }); Z.notify({ title: 'Settings reset', icon: 'restart' }); }
+        Z.confirmDialog('Reset all settings?', 'Wallpaper, colours, taskbar and preferences go back to how they were at the start.', 'Reset').then((ok) => { if (ok) { S.replace({ welcomed: true }); Z.notify({ title: 'Settings reset', icon: 'restart' }); } });
       })]));
     },
 

@@ -1,0 +1,14 @@
+#!/bin/sh
+# zurbax-timezone ZONE: set the system time zone, e.g. Europe/Berlin.
+# Run by hostd through sudo without a password (Settings > System & time),
+# so the zone name is checked strictly.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+z="${1:-}"
+case "$z" in
+	"" | /* | *..* | *[!A-Za-z0-9_/+-]*) echo "bad time zone" >&2; exit 1 ;;
+esac
+f="/usr/share/zoneinfo/$z"
+[ -f "$f" ] || { echo "unknown time zone" >&2; exit 1; }
+ln -sf "$f" /etc/localtime
+echo "$z" >/etc/timezone 2>/dev/null
+exit 0

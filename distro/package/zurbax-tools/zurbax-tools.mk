@@ -29,6 +29,7 @@ define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-security $(TARGET_DIR)/usr/libexec/zurbax/zurbax-security
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-flatpak-gpu $(TARGET_DIR)/usr/libexec/zurbax/zurbax-flatpak-gpu
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-mount $(TARGET_DIR)/usr/libexec/zurbax/zurbax-mount
+	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-timezone $(TARGET_DIR)/usr/libexec/zurbax/zurbax-timezone
 	$(INSTALL) -D -m 0755 $(@D)/zurbax-checkpass $(TARGET_DIR)/usr/libexec/zurbax/zurbax-checkpass
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge.svg $(TARGET_DIR)/usr/share/icons/hicolor/scalable/apps/zbridge.svg
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge-open.desktop $(TARGET_DIR)/usr/share/applications/zbridge-open.desktop

@@ -561,6 +561,217 @@ def bt_power(on):
     run(["bluetoothctl", "power", "on" if on else "off"], timeout=8)
     return {"ok": True}
 
+def bt_devices():
+    """Paired and nearby Bluetooth devices."""
+    def parse(out):
+        return {m.group(1): m.group(2).strip() for m in re.finditer(r"^Device ([0-9A-F:]{17}) (.*)$", ANSI.sub("", out), re.M)}
+    try:
+        allv = parse(run(["bluetoothctl", "devices"], timeout=8))
+        paired = parse(run(["bluetoothctl", "devices", "Paired"], timeout=8))
+        conn = parse(run(["bluetoothctl", "devices", "Connected"], timeout=8))
+        shown = ANSI.sub("", run(["bluetoothctl", "show"], timeout=8))
+    except ApiError:
+        return {"powered": False, "devices": [], "available": False}
+    devs = [{"mac": mac, "name": name, "paired": mac in paired, "connected": mac in conn}
+            for mac, name in allv.items() if not re.fullmatch(r"([0-9A-F]{2}-){5}[0-9A-F]{2}", name)]
+    devs.sort(key=lambda d: (not d["connected"], not d["paired"], d["name"].lower()))
+    return {"powered": "Powered: yes" in shown, "devices": devs, "available": "Controller" in shown}
+
+
+def bt_scan():
+    run(["bluetoothctl", "--timeout", "8", "scan", "on"], timeout=15)
+    return bt_devices()
+
+
+def bt_action(action, mac):
+    if not re.fullmatch(r"[0-9A-F]{2}(:[0-9A-F]{2}){5}", mac or ""):
+        raise ApiError("bad device")
+    if action == "connect":
+        info = ANSI.sub("", run(["bluetoothctl", "info", mac], timeout=8))
+        if "Paired: yes" not in info:
+            run(["bluetoothctl", "--timeout", "25", "pair", mac], timeout=35)
+            run(["bluetoothctl", "trust", mac], timeout=8)
+        out = run(["bluetoothctl", "--timeout", "15", "connect", mac], timeout=25)
+        if "Failed" in out:
+            raise ApiError("Couldn't connect. Make sure the device is on and in pairing mode.")
+    elif action == "disconnect":
+        run(["bluetoothctl", "disconnect", mac], timeout=10)
+    elif action == "remove":
+        run(["bluetoothctl", "remove", mac], timeout=10)
+    else:
+        raise ApiError("bad action")
+    return bt_devices()
+
+# ------------------------------------------------------------------ display, keyboard, sound, time zone
+
+SWAY_D = os.path.join(HOME, ".config/zurbax/sway.d")
+DISPLAY_JSON = os.path.join(HOME, ".config/zurbax/display.json")
+
+
+def display_info():
+    outs = json.loads(run(["swaymsg", "-t", "get_outputs", "-r"], timeout=5))
+    res = []
+    for o in outs:
+        if not o.get("active"):
+            continue
+        modes, seen = [], set()
+        for m in sorted(o.get("modes") or [], key=lambda m: (-m["width"] * m["height"], -m["refresh"])):
+            k = "%dx%d@%.3fHz" % (m["width"], m["height"], m["refresh"] / 1000)
+            if k not in seen:
+                seen.add(k)
+                modes.append({"id": k, "w": m["width"], "h": m["height"], "hz": round(m["refresh"] / 1000)})
+        cm = o.get("current_mode") or {}
+        cur = "%dx%d@%.3fHz" % (cm.get("width", 0), cm.get("height", 0), cm.get("refresh", 0) / 1000) if cm else None
+        res.append({"name": o["name"], "label": " ".join(x for x in (o.get("make"), o.get("model")) if x and x != "Unknown") or o["name"],
+                    "modes": modes, "mode": cur, "scale": o.get("scale", 1)})
+    return {"outputs": res}
+
+
+def display_set(name, mode, scale):
+    if not re.fullmatch(r"[A-Za-z0-9-]+", name or ""):
+        raise ApiError("bad screen")
+    cmd = []
+    if mode:
+        if not re.fullmatch(r"\d{3,5}x\d{3,5}@\d{1,3}(\.\d{1,3})?Hz", mode):
+            raise ApiError("bad mode")
+        cmd += ["mode", mode]
+    if scale is not None:
+        sc = float(scale)
+        if not 0.5 <= sc <= 3:
+            raise ApiError("bad scale")
+        cmd += ["scale", "%g" % sc]
+    if not cmd:
+        return display_info()
+    sway("output", name, *cmd)
+    # remember it for the next start
+    try:
+        with open(DISPLAY_JSON) as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        saved = {}
+    cur = saved.get(name, {})
+    if mode:
+        cur["mode"] = mode
+    if scale is not None:
+        cur["scale"] = "%g" % float(scale)
+    saved[name] = cur
+    os.makedirs(SWAY_D, exist_ok=True)
+    with open(DISPLAY_JSON, "w") as f:
+        json.dump(saved, f)
+    with open(os.path.join(SWAY_D, "display"), "w") as f:
+        for n, c in saved.items():
+            f.write("output %s%s%s\n" % (n, " mode " + c["mode"] if c.get("mode") else "", " scale " + c["scale"] if c.get("scale") else ""))
+    return display_info()
+
+
+KEYBOARD_LAYOUTS = [("us", "English (US)"), ("gb", "English (UK)"), ("de", "German"), ("fr", "French"), ("es", "Spanish"),
+                    ("it", "Italian"), ("pt", "Portuguese"), ("br", "Portuguese (Brazil)"), ("nl", "Dutch"), ("be", "Belgian"),
+                    ("ch", "Swiss"), ("at", "Austrian"), ("se", "Swedish"), ("no", "Norwegian"), ("dk", "Danish"), ("fi", "Finnish"),
+                    ("pl", "Polish"), ("cz", "Czech"), ("sk", "Slovak"), ("hu", "Hungarian"), ("ro", "Romanian"), ("bg", "Bulgarian"),
+                    ("gr", "Greek"), ("tr", "Turkish"), ("ru", "Russian"), ("ua", "Ukrainian"), ("rs", "Serbian"), ("hr", "Croatian"),
+                    ("si", "Slovenian"), ("lt", "Lithuanian"), ("lv", "Latvian"), ("ee", "Estonian"), ("il", "Hebrew"), ("ara", "Arabic"),
+                    ("ir", "Persian"), ("in", "Indian"), ("jp", "Japanese"), ("kr", "Korean"), ("cn", "Chinese"), ("th", "Thai"),
+                    ("vn", "Vietnamese"), ("latam", "Spanish (Latin America)"), ("ca", "Canadian (French)"), ("ie", "Irish")]
+
+
+def keyboard_get():
+    cur = "us"
+    m = re.search(r"xkb_layout\s+(\S+)", read_file(os.path.join(SWAY_D, "keyboard")))
+    if m:
+        cur = m.group(1)
+    return {"layout": cur, "layouts": [{"id": k, "name": n} for k, n in KEYBOARD_LAYOUTS]}
+
+
+def keyboard_set(layout):
+    if layout not in dict(KEYBOARD_LAYOUTS):
+        raise ApiError("unknown layout")
+    sway("input", "type:keyboard", "xkb_layout", layout)
+    os.makedirs(SWAY_D, exist_ok=True)
+    with open(os.path.join(SWAY_D, "keyboard"), "w") as f:
+        f.write("input type:keyboard xkb_layout %s\n" % layout)
+    return keyboard_get()
+
+
+def sound_outputs():
+    """Speakers/headphones from wpctl status (Audio > Sinks)."""
+    out = ANSI.sub("", run(["wpctl", "status"], timeout=5))
+    sinks, sect, audio = [], None, False
+    for line in out.splitlines():
+        t = line.strip(" │├└─")
+        if line.startswith("Audio"):
+            audio = True
+        elif line and not line[0].isspace() and not line.startswith("│") and not line.startswith(" "):
+            audio = line.startswith("Audio")
+        if audio and t.endswith(":") and t[:-1] in ("Devices", "Sinks", "Sources", "Filters", "Streams"):
+            sect = t[:-1]
+            continue
+        if audio and sect == "Sinks":
+            m = re.match(r"(\*)?\s*(\d+)\.\s+(.*?)(\s+\[vol:.*\])?$", t)
+            if m:
+                sinks.append({"id": int(m.group(2)), "name": m.group(3).strip(), "default": bool(m.group(1))})
+    return {"outputs": sinks}
+
+
+def sound_set_output(sid):
+    if not isinstance(sid, int) or sid <= 0 or sid not in [o["id"] for o in sound_outputs()["outputs"]]:
+        raise ApiError("unknown output")
+    run(["wpctl", "set-default", str(sid)], timeout=5)
+    return sound_outputs()
+
+
+def timezones():
+    zones = set()
+    for tab in ("/usr/share/zoneinfo/zone1970.tab", "/usr/share/zoneinfo/zone.tab"):
+        for line in read_file(tab).splitlines():
+            parts = line.split("\t")
+            if len(parts) >= 3 and not line.startswith("#"):
+                zones.add(parts[2])
+    cur = os.path.realpath("/etc/localtime")
+    cur = cur.split("/zoneinfo/", 1)[1] if "/zoneinfo/" in cur else "UTC"
+    return {"zone": cur, "zones": sorted(zones | {"UTC", cur})}
+
+
+def timezone_set(zone):
+    if zone not in timezones()["zones"]:
+        raise ApiError("unknown time zone")
+    r = subprocess.run(["sudo", "-n", "/usr/libexec/zurbax/zurbax-timezone", zone], capture_output=True, text=True, timeout=10)
+    if r.returncode != 0:
+        raise ApiError((r.stderr or "couldn't set the time zone").strip()[:200], 500)
+    return timezones()
+
+
+def fs_defaults():
+    """The apps chosen with "Always use this app" (Settings > Apps > Default apps)."""
+    names = {a["id"]: a["name"] for a in list_apps()}
+    out = []
+    for mime, ids in sorted(read_mimeapps(USER_MIMEAPPS).items()):
+        if ids:
+            app = ids[0]
+            out.append({"mime": mime, "app": app, "name": names.get(app) or (app[7:].capitalize() if app.startswith("zurbax-") else app)})
+    return {"defaults": out}
+
+
+def fs_clear_default(mime):
+    mime = norm_mime(mime)
+    try:
+        with open(USER_MIMEAPPS, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return fs_defaults()
+    out, sect = [], None
+    for l in lines:
+        st = l.strip()
+        if st.startswith("["):
+            sect = st
+        elif sect == "[Default Applications]" and "=" in st and norm_mime(st.partition("=")[0]) == mime:
+            continue
+        out.append(l)
+    tmp = USER_MIMEAPPS + ".zurbax-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, USER_MIMEAPPS)
+    return fs_defaults()
+
 # ------------------------------------------------------------------ auth (lock screen)
 
 _auth_fail = {"n": 0, "until": 0.0}
@@ -2277,6 +2488,12 @@ ROUTES_GET = {
     "windows": lambda q: {"windows": windows()},
     "fs/home": lambda q: {"home": HOME},
     "drives": lambda q: drives_list(),
+    "bluetooth/devices": lambda q: bt_devices(),
+    "display": lambda q: display_info(),
+    "keyboard": lambda q: keyboard_get(),
+    "sound/outputs": lambda q: sound_outputs(),
+    "timezone": lambda q: timezones(),
+    "fs/defaults": lambda q: fs_defaults(),
     "dmesg": lambda q: {"lines": dmesg_lines()},
     "bridge/list": lambda q: zbridge("list"),
     "store/installed": lambda q: store_installed(),
@@ -2301,6 +2518,15 @@ ROUTES_POST = {
     "wifi/connect": lambda b: wifi_connect(S(b, "ssid"), S(b, "pass") or ""),
     "wifi/power": lambda b: wifi_power(bool(b.get("on"))),
     "bluetooth/power": lambda b: bt_power(bool(b.get("on"))),
+    "bluetooth/scan": lambda b: bt_scan(),
+    "bluetooth/device": lambda b: bt_action(S(b, "action"), S(b, "mac")),
+    "display/set": lambda b: display_set(S(b, "output"), b.get("mode") if isinstance(b.get("mode"), str) else None,
+                                         b.get("scale") if isinstance(b.get("scale"), (int, float)) else None),
+    "keyboard/set": lambda b: keyboard_set(S(b, "layout")),
+    "sound/output": lambda b: sound_set_output(b.get("id")),
+    "timezone/set": lambda b: timezone_set(S(b, "zone")),
+    "fs/clear_default": lambda b: fs_clear_default(S(b, "mime")),
+    "shell/restart": lambda b: (spawn(["zurbax", "restart-shell"]), {"ok": True})[1],
     "auth": lambda b: auth(S(b, "password")),
     "fs/list": lambda b: fs_list(S(b, "path")),
     "fs/read": lambda b: fs_read(S(b, "path")),
