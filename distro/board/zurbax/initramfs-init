@@ -32,10 +32,16 @@ esac
 mount -t squashfs -o loop,ro "$SFS" /sfs || rescue "the system image is damaged"
 mount -t tmpfs -o mode=0755,size=70% tmpfs /rw
 mkdir -p /rw/upper /rw/work
-mount -t overlay overlay -o lowerdir=/sfs,upperdir=/rw/upper,workdir=/rw/work /new || rescue "overlay mount failed"
-mkdir -p /new/live/medium /new/live/sfs /new/live/rw
+# Optional app packs (Flathub apps) ship as a second image layered under the system
+LOWER=/sfs
+if [ -f /medium/zurbax/apps.sfs ] && mount -t squashfs -o loop,ro /medium/zurbax/apps.sfs /apps; then
+	LOWER=/sfs:/apps
+fi
+mount -t overlay overlay -o lowerdir=$LOWER,upperdir=/rw/upper,workdir=/rw/work /new || rescue "overlay mount failed"
+mkdir -p /new/live/medium /new/live/sfs /new/live/rw /new/live/apps
 mount --move /medium /new/live/medium
 mount --move /sfs /new/live/sfs
+if mountpoint -q /apps 2>/dev/null || grep -q " /apps " /proc/mounts; then mkdir -p /new/live/apps; mount --move /apps /new/live/apps; fi
 mount --move /rw /new/live/rw
 umount /sys /proc
 mount --move /dev /new/dev

@@ -116,6 +116,10 @@ step "Copying Zurbax OS (a few minutes)"
 mkdir -p "$T"
 mount "$ROOT" "$T"
 unsquashfs -f -q -n -d "$T" "$SFS" >/dev/null || die "copying the system failed (is the USB stick OK?)"
+if [ -f /live/medium/zurbax/apps.sfs ]; then
+	say "Copying the pre-installed apps (this takes a few minutes)…"
+	unsquashfs -f -q -n -d "$T" /live/medium/zurbax/apps.sfs >/dev/null || die "copying the apps failed (is the USB stick OK?)"
+fi
 mkdir -p "$T/boot/efi" "$T/boot/grub"
 mount "$ESP" "$T/boot/efi"
 cp "$KERNEL" "$T/boot/vmlinuz"

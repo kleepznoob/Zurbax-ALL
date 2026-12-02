@@ -13,7 +13,7 @@ rm -rf "$WORK"; mkdir -p "$WORK/iso/boot/grub" "$WORK/iso/zurbax" "$WORK/initram
 
 # ---------------------------------------------------------------- initramfs
 IR="$WORK/initramfs"
-mkdir -p "$IR"/{bin,dev,proc,sys,medium,sfs,rw,new,ram,usr/lib}
+mkdir -p "$IR"/{bin,dev,proc,sys,medium,sfs,apps,rw,new,ram,usr/lib}
 ln -s usr/lib "$IR/lib"; ln -s usr/lib "$IR/lib64"
 cp -a "$TARGET/bin/busybox" "$IR/bin/busybox" 2>/dev/null || cp -a "$TARGET/usr/bin/busybox" "$IR/bin/busybox"
 # copy the shared libraries busybox needs
@@ -36,7 +36,18 @@ echo "$ID" > "$IR/zurbax.id"
 
 # ---------------------------------------------------------------- ISO tree
 cp "$BIN/bzImage" "$WORK/iso/boot/bzImage"
-cp "$BIN/rootfs.squashfs" "$WORK/iso/zurbax/root.sfs"
+# hardlink when possible: the image can be many GB (app packs)
+ln -f "$BIN/rootfs.squashfs" "$WORK/iso/zurbax/root.sfs" 2>/dev/null || cp "$BIN/rootfs.squashfs" "$WORK/iso/zurbax/root.sfs"
+# App packs: a separate image (built from $BASE_DIR/apps-root, see preinstall-apps.sh)
+APPS_ROOT="$BASE_DIR/apps-root"
+if [ "${ZURBAX_SKIP_APPS:-0}" != 1 ] && [ -d "$APPS_ROOT/var/lib/flatpak/app" ]; then
+	if [ ! -f "$BIN/apps.sfs" ] || [ -n "$(find "$APPS_ROOT/var/lib/flatpak" -newer "$BIN/apps.sfs" -print -quit)" ]; then
+		echo "post-image: compressing the app packs (this takes a while)"
+		rm -f "$BIN/apps.sfs"
+		"$HOSTBIN/mksquashfs" "$APPS_ROOT" "$BIN/apps.sfs" -comp zstd -Xcompression-level 15 -b 1M -noappend -no-progress >/dev/null
+	fi
+	ln -f "$BIN/apps.sfs" "$WORK/iso/zurbax/apps.sfs" 2>/dev/null || cp "$BIN/apps.sfs" "$WORK/iso/zurbax/apps.sfs"
+fi
 echo "$ID" > "$WORK/iso/zurbax/zurbax.id"
 install -m 0644 "$BOARD/grub-live.cfg" "$WORK/iso/boot/grub/grub.cfg"
 cp "$BIN/grub-eltorito.img" "$WORK/iso/boot/grub/eltorito.img"
