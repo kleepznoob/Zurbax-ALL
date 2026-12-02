@@ -1,3 +1,0 @@
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-exec seatd -g seat

@@ -1,5 +1,0 @@
-config BR2_PACKAGE_ZINIT
-	bool "zinit"
-	help
-	  zinit, the Zurbax OS init system and service supervisor
-	  (installs /sbin/init and /usr/bin/zctl).

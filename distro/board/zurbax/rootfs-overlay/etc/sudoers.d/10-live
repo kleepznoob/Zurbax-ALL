@@ -1,2 +1,0 @@
-# Live session only (the installer removes this file): no password needed.
-%wheel ALL=(ALL:ALL) NOPASSWD: ALL

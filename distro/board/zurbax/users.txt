@@ -1,3 +1,0 @@
-- -1 seat -1 - - - - -
-- -1 render -1 - - - - -
-zurbax 1000 zurbax 1000 =zurbax /home/zurbax /bin/bash audio,video,input,render,wheel,seat,users - Zurbax User

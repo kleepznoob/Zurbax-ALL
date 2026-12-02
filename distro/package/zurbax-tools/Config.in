@@ -1,7 +1,0 @@
-config BR2_PACKAGE_ZURBAX_TOOLS
-	bool "zurbax-tools"
-	select BR2_PACKAGE_LIBXCRYPT
-	select BR2_PACKAGE_PYTHON3
-	help
-	  Zurbax command line tools: zurbax, zfetch, zpkg, zbridge,
-	  zurbax-install and the lock screen password helper.

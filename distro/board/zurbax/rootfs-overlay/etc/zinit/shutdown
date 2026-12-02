@@ -1,6 +1,0 @@
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin
-dd if=/dev/urandom of=/var/lib/random-seed bs=512 count=1 2>/dev/null
-swapoff -a 2>/dev/null
-udevadm control --exit 2>/dev/null
-exit 0

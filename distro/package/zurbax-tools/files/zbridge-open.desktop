@@ -1,8 +1,0 @@
-[Desktop Entry]
-Type=Application
-Name=Run with Bridge
-Comment=Run a Windows program
-Exec=zbridge run %f
-Icon=zbridge
-NoDisplay=true
-MimeType=application/x-ms-dos-executable;application/x-msdownload;application/x-msi;application/x-ms-shortcut;

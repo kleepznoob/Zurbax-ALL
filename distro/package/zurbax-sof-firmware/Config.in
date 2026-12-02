@@ -1,7 +1,0 @@
-config BR2_PACKAGE_ZURBAX_SOF_FIRMWARE
-	bool "zurbax-sof-firmware"
-	depends on BR2_x86_64
-	help
-	  Sound Open Firmware (SOF) binaries and topologies for Intel
-	  laptop audio DSPs (most Intel laptops from 2019 onwards need
-	  these for the speakers and microphones to work).

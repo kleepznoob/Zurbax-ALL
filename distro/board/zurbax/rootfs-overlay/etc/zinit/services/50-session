@@ -1,9 +1,0 @@
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-# The Zurbax desktop on tty1, as the desktop user.
-U=$(cat /etc/zurbax/session-user 2>/dev/null || echo zurbax)
-uid=$(id -u "$U") || exit 1
-mkdir -p "/run/user/$uid" && chown "$U:" "/run/user/$uid" && chmod 700 "/run/user/$uid"
-for i in $(seq 1 50); do [ -S /run/seatd.sock ] && break; sleep 0.1; done
-chvt 1 2>/dev/null
-exec setpriv --reuid="$U" --regid="$U" --init-groups --reset-env -- /usr/bin/zurbax-session </dev/tty1 >/dev/null 2>&1

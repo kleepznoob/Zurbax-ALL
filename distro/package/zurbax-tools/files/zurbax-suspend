@@ -1,5 +1,0 @@
-#!/bin/sh
-# Suspend to RAM (called by the shell through sudo). Syncs disks first.
-sync
-if grep -qw deep /sys/power/mem_sleep 2>/dev/null; then echo deep > /sys/power/mem_sleep; fi
-echo mem > /sys/power/state

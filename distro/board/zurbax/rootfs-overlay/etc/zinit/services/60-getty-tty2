@@ -1,4 +1,0 @@
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-# Text login on Ctrl+Alt+F2 (rescue console)
-exec agetty --noclear tty2 linux
