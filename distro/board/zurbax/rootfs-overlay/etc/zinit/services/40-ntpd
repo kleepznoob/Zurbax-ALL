@@ -1,4 +1,0 @@
-#!/bin/sh
-export PATH=/usr/sbin:/usr/bin:/sbin:/bin
-sleep 5
-exec ntpd -n -p pool.ntp.org
