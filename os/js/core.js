@@ -36,7 +36,7 @@
 
   /* -------------------------------------------------------------- settings */
   const DEFAULTS = {
-    dark: 'auto',          // 'auto' | 'light' | 'dark'
+    dark: 'dark',          // 'auto' | 'light' | 'dark' (Zurbax starts dark)
     wallpaper: 0,
     seedFromWallpaper: false,
     seedHue: 48,          // Zurbax yellow

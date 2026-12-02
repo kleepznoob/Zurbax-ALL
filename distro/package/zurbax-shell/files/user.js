@@ -42,3 +42,6 @@ user_pref("browser.preonboarding.enabled", false);
 user_pref("termsofuse.bypassNotification", true);
 user_pref("datareporting.policy.dataSubmissionPolicyBypassNotification", true);
 user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
+// Tell pages the system is dark (the shell follows it when set to "auto").
+user_pref("layout.css.prefers-color-scheme.content-override", 0);
+user_pref("ui.systemUsesDarkTheme", 1);
