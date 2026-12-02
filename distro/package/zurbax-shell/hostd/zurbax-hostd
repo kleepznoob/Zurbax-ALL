@@ -1591,6 +1591,297 @@ def ai_set_key(key):
     return ai_status()
 
 
+# ------------------------------------------------------------------ Zurbax Craft (Minecraft launcher)
+# Our own launcher UI. Game launch and Microsoft sign-in are done by Prism
+# Launcher (Flathub, an approved open-source launcher): we write Prism instance
+# folders, fetch mods from Modrinth, and start instances with `--launch`.
+PRISM_ID = "org.prismlauncher.PrismLauncher"
+PRISM_DATA = os.path.join(HOME, ".var", "app", PRISM_ID, "data", "PrismLauncher")
+MC_CFG = os.path.join(HOME, ".config", "zurbax", "craft.json")
+MC_NAME_RE = re.compile(r"^[A-Za-z0-9 ._()'-]{1,40}$")
+MC_VER_RE = re.compile(r"^[0-9A-Za-z._ -]{1,40}$")
+MODRINTH = "https://api.modrinth.com/v2"
+OPTIMIZE_MODS = ["sodium", "lithium", "ferrite-core", "modernfix", "entityculling", "immediatelyfast"]
+_mc_jobs = {}
+_mc_lock = threading.Lock()
+
+
+def _get_json(url, timeout=25):
+    req = urllib.request.Request(url, headers={"User-Agent": "ZurbaxOS-Craft/1.0 (zurbax.com)"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        raise ApiError("%s answered %d" % (urllib.parse.urlsplit(url).hostname, e.code), 502)
+    except (OSError, ValueError) as e:
+        raise ApiError("Can't reach %s (%s)" % (urllib.parse.urlsplit(url).hostname, e.__class__.__name__), 502)
+
+
+def _mc_cfg():
+    try:
+        with open(MC_CFG) as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _mc_save(c):
+    os.makedirs(os.path.dirname(MC_CFG), exist_ok=True)
+    with open(MC_CFG, "w") as f:
+        json.dump(c, f)
+
+
+def _prism_installed():
+    for base in (os.path.join(HOME, ".local/share/flatpak/app", PRISM_ID), os.path.join("/var/lib/flatpak/app", PRISM_ID)):
+        if os.path.isdir(base):
+            return True
+    return False
+
+
+def _inst_dir(name):
+    if not MC_NAME_RE.match(name or "") or name.strip() in (".", ".."):
+        raise ApiError("Use letters, numbers, spaces and . _ - ( ) in the name")
+    return os.path.join(PRISM_DATA, "instances", name.strip())
+
+
+def _read_cfg(path):
+    out = {}
+    try:
+        for line in open(path, encoding="utf-8", errors="replace"):
+            if "=" in line:
+                k, v = line.rstrip("\n").split("=", 1)
+                out[k] = v
+    except OSError:
+        pass
+    return out
+
+
+def mc_status():
+    insts = []
+    d = os.path.join(PRISM_DATA, "instances")
+    if os.path.isdir(d):
+        for n in sorted(os.listdir(d)):
+            p = os.path.join(d, n)
+            if not os.path.isfile(os.path.join(p, "instance.cfg")):
+                continue
+            cfg = _read_cfg(os.path.join(p, "instance.cfg"))
+            ver, loader = "", "Vanilla"
+            try:
+                pack = json.load(open(os.path.join(p, "mmc-pack.json")))
+                for c in pack.get("components", []):
+                    if c.get("uid") == "net.minecraft":
+                        ver = c.get("version", "")
+                    elif c.get("uid") == "net.fabricmc.fabric-loader":
+                        loader = "Fabric"
+            except (OSError, ValueError):
+                pass
+            mods_dir = os.path.join(p, ".minecraft", "mods")
+            mods = sorted(f for f in os.listdir(mods_dir) if f.endswith(".jar")) if os.path.isdir(mods_dir) else []
+            insts.append({"name": n, "version": ver, "loader": loader, "ram": int(cfg.get("MaxMemAlloc", "4096") or 4096),
+                          "mods": mods, "played": cfg.get("lastLaunchTime", "")})
+    accounts = os.path.isfile(os.path.join(PRISM_DATA, "accounts.json")) and os.path.getsize(os.path.join(PRISM_DATA, "accounts.json")) > 60
+    with _mc_lock:
+        jobs = {k: {"state": v["state"], "msg": v["msg"]} for k, v in _mc_jobs.items()}
+    return {"prism": _prism_installed(), "signed_in": accounts, "instances": insts,
+            "servers": _mc_cfg().get("servers", []), "jobs": jobs}
+
+
+def mc_versions():
+    man = _get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json")
+    rel = [v["id"] for v in man.get("versions", []) if v.get("type") == "release"]
+    return {"latest": man.get("latest", {}).get("release"), "releases": rel[:80]}
+
+
+def _modrinth_install(slug, mc_ver, mods_dir, done, log):
+    """Install the newest Fabric build of a Modrinth project for mc_ver, plus required dependencies."""
+    if slug in done:
+        return
+    done.add(slug)
+    q = urllib.parse.urlencode({"loaders": json.dumps(["fabric"]), "game_versions": json.dumps([mc_ver])})
+    vers = _get_json("%s/project/%s/version?%s" % (MODRINTH, urllib.parse.quote(slug), q))
+    if not vers:
+        log("%s has no build for %s, skipped" % (slug, mc_ver))
+        return
+    v = vers[0]
+    f = next((x for x in v.get("files", []) if x.get("primary")), (v.get("files") or [None])[0])
+    if not f or not str(f.get("url", "")).startswith("https://cdn.modrinth.com/"):
+        return
+    name = os.path.basename(f["filename"])
+    if not name.endswith(".jar") or "/" in name:
+        return
+    dest = os.path.join(mods_dir, name)
+    if not os.path.exists(dest):
+        req = urllib.request.Request(f["url"], headers={"User-Agent": "ZurbaxOS-Craft/1.0 (zurbax.com)"})
+        with urllib.request.urlopen(req, timeout=120) as r:
+            data = r.read()
+        sha512 = (f.get("hashes") or {}).get("sha512")
+        if sha512:
+            import hashlib
+            if hashlib.sha512(data).hexdigest() != sha512:
+                raise ApiError("Download check failed for %s" % name)
+        with open(dest + ".part", "wb") as out:
+            out.write(data)
+        os.replace(dest + ".part", dest)
+        log("installed %s" % name)
+    for dep in v.get("dependencies", []):
+        if dep.get("dependency_type") == "required" and dep.get("project_id"):
+            _modrinth_install(dep["project_id"], mc_ver, mods_dir, done, log)
+
+
+def _mc_job(key, fn):
+    def run():
+        def log(m):
+            with _mc_lock:
+                _mc_jobs[key]["msg"] = m
+        try:
+            fn(log)
+            with _mc_lock:
+                _mc_jobs[key]["state"] = "done"
+        except Exception as e:  # report any failure to the UI
+            with _mc_lock:
+                _mc_jobs[key].update(state="error", msg=str(e)[:300])
+    with _mc_lock:
+        j = _mc_jobs.get(key)
+        if j and j["state"] == "running":
+            return
+        _mc_jobs[key] = {"state": "running", "msg": "Starting…"}
+    threading.Thread(target=run, daemon=True).start()
+
+
+def mc_create(b):
+    name = (S(b, "name") or "").strip()
+    ver = (S(b, "version") or "").strip()
+    loader = S(b, "loader") or "vanilla"
+    ram = S(b, "ram", int, 4096)
+    if not MC_VER_RE.match(ver):
+        raise ApiError("Pick a Minecraft version")
+    if loader not in ("vanilla", "fabric"):
+        raise ApiError("bad loader")
+    ram = max(1024, min(int(ram), 65536))
+    d = _inst_dir(name)
+    if os.path.exists(d):
+        raise ApiError("There's already an installation called %s" % name)
+    optimize = bool(b.get("optimize")) and loader == "fabric"
+    extra = [m for m in (b.get("mods") or []) if isinstance(m, str) and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", m)][:50]
+
+    def work(log):
+        comps = [{"uid": "net.minecraft", "version": ver, "important": True}]
+        if loader == "fabric":
+            log("Finding the Fabric loader…")
+            lv = _get_json("https://meta.fabricmc.net/v2/versions/loader/%s" % urllib.parse.quote(ver))
+            if not lv:
+                raise ApiError("Fabric isn't available for %s" % ver)
+            comps += [{"uid": "net.fabricmc.intermediary", "version": ver},
+                      {"uid": "net.fabricmc.fabric-loader", "version": lv[0]["loader"]["version"]}]
+        os.makedirs(os.path.join(d, ".minecraft", "mods"), exist_ok=True)
+        with open(os.path.join(d, "mmc-pack.json"), "w") as f:
+            json.dump({"formatVersion": 1, "components": comps}, f, indent=1)
+        jvm = "-XX:+UseG1GC -XX:+ParallelRefProcEnabled -XX:MaxGCPauseMillis=200 -XX:+UnlockExperimentalVMOptions -XX:+DisableExplicitGC -XX:G1NewSizePercent=30 -XX:G1MaxNewSizePercent=40 -XX:G1HeapRegionSize=8M -XX:G1ReservePercent=20"
+        with open(os.path.join(d, "instance.cfg"), "w") as f:
+            f.write("InstanceType=OneSix\nname=%s\niconKey=default\nOverrideMemory=true\nMaxMemAlloc=%d\nMinMemAlloc=%d\n"
+                    "OverrideJavaArgs=true\nJvmArgs=%s\n" % (name, ram, min(ram, 1024), jvm))
+        mods_dir = os.path.join(d, ".minecraft", "mods")
+        done = set()
+        for slug in (OPTIMIZE_MODS if optimize else []) + extra:
+            log("Getting %s…" % slug)
+            _modrinth_install(slug, ver, mods_dir, done, log)
+        log("Ready to play")
+    _mc_job(name, work)
+    return {"ok": True}
+
+
+def mc_add_mod(name, slug):
+    d = _inst_dir(name)
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", slug or ""):
+        raise ApiError("bad mod id")
+    try:
+        pack = json.load(open(os.path.join(d, "mmc-pack.json")))
+    except (OSError, ValueError):
+        raise ApiError("No installation called %s" % name, 404)
+    ver = next((c.get("version") for c in pack.get("components", []) if c.get("uid") == "net.minecraft"), "")
+    if not any(c.get("uid") == "net.fabricmc.fabric-loader" for c in pack.get("components", [])):
+        raise ApiError("Mods need a Fabric installation")
+    mods_dir = os.path.join(d, ".minecraft", "mods")
+    os.makedirs(mods_dir, exist_ok=True)
+    _mc_job(name, lambda log: (_modrinth_install(slug, ver, mods_dir, set(), log), log("Mod installed")))
+    return {"ok": True}
+
+
+def mc_remove_mod(name, filename):
+    d = _inst_dir(name)
+    fn = os.path.basename(filename or "")
+    if not fn.endswith(".jar"):
+        raise ApiError("bad file")
+    p = os.path.join(d, ".minecraft", "mods", fn)
+    if os.path.isfile(p):
+        os.remove(p)
+    return mc_status()
+
+
+def mc_search(query, ver):
+    facets = [["project_type:mod"], ["categories:fabric"]]
+    if ver and MC_VER_RE.match(ver):
+        facets.append(["versions:%s" % ver])
+    q = urllib.parse.urlencode({"query": (query or "")[:80], "limit": 24, "facets": json.dumps(facets), "index": "relevance" if query else "downloads"})
+    r = _get_json("%s/search?%s" % (MODRINTH, q))
+    return {"hits": [{"slug": h.get("slug"), "title": h.get("title"), "description": h.get("description", "")[:200],
+                      "downloads": h.get("downloads", 0), "icon": h.get("icon_url") or "", "author": h.get("author", "")}
+                     for h in r.get("hits", [])]}
+
+
+def mc_launch(name, server):
+    d = _inst_dir(name)
+    if not os.path.isdir(d):
+        raise ApiError("No installation called %s" % name, 404)
+    if not _prism_installed():
+        raise ApiError("Install the game engine first (Zurbax Craft › Settings)", 409)
+    cmd = ["flatpak", "run", PRISM_ID, "--launch", name.strip()]
+    if server:
+        if not re.fullmatch(r"[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?", server):
+            raise ApiError("bad server address")
+        cmd += ["--server", server]
+    spawn(cmd)
+    return {"ok": True}
+
+
+def mc_delete(name):
+    d = _inst_dir(name)
+    if os.path.isdir(d):
+        trash = os.path.join(HOME, ".local", "share", "Trash", "files")
+        os.makedirs(trash, exist_ok=True)
+        dest = os.path.join(trash, "Minecraft - " + name)
+        n = 1
+        while os.path.exists(dest):
+            n += 1
+            dest = os.path.join(trash, "Minecraft - %s (%d)" % (name, n))
+        shutil.move(d, dest)
+    return mc_status()
+
+
+def mc_servers(servers):
+    if not isinstance(servers, list) or len(servers) > 100:
+        raise ApiError("bad list")
+    clean = []
+    for s in servers:
+        if not isinstance(s, dict):
+            continue
+        n, a = str(s.get("name", ""))[:40], str(s.get("address", ""))[:260]
+        if n and re.fullmatch(r"[A-Za-z0-9.-]{1,253}(:[0-9]{1,5})?", a):
+            clean.append({"name": n, "address": a})
+    c = _mc_cfg()
+    c["servers"] = clean
+    _mc_save(c)
+    return mc_status()
+
+
+def mc_open_prism():
+    if not _prism_installed():
+        raise ApiError("Install the game engine first", 409)
+    spawn(["flatpak", "run", PRISM_ID])
+    return {"ok": True}
+
+
 # ------------------------------------------------------------------ HTTP
 
 def S(body, key, typ=str, default=None):
@@ -1614,6 +1905,8 @@ ROUTES_GET = {
     "game/status": lambda q: game_status(),
     "security/status": lambda q: security_status(),
     "ai/status": lambda q: ai_status(),
+    "mc/status": lambda q: mc_status(),
+    "mc/versions": lambda q: mc_versions(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -1655,6 +1948,14 @@ ROUTES_POST = {
     "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),
     "security/firewall": lambda b: security_firewall(bool(b.get("on"))),
     "ai/key": lambda b: ai_set_key(S(b, "key") or ""),
+    "mc/create": lambda b: mc_create(b),
+    "mc/add_mod": lambda b: mc_add_mod(S(b, "name"), S(b, "slug")),
+    "mc/remove_mod": lambda b: mc_remove_mod(S(b, "name"), S(b, "file")),
+    "mc/search": lambda b: mc_search(S(b, "query") or "", S(b, "version") or ""),
+    "mc/launch": lambda b: mc_launch(S(b, "name"), S(b, "server") or ""),
+    "mc/delete": lambda b: mc_delete(S(b, "name")),
+    "mc/servers": lambda b: mc_servers(b.get("servers")),
+    "mc/prism": lambda b: mc_open_prism(),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
@@ -1830,7 +2131,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p.endswith("index.html"):
             meta = ('<meta name="zurbax-host" content="%s">' % TOKEN).encode()
             data = data.replace(b"<head>", b"<head>\n" + meta, 1)
-            csp = ("default-src 'self'; img-src 'self' data: blob: https://dl.flathub.org; style-src 'self' 'unsafe-inline'; "
+            csp = ("default-src 'self'; img-src 'self' data: blob: https://dl.flathub.org https://cdn.modrinth.com; style-src 'self' 'unsafe-inline'; "
                    "script-src 'self'; connect-src 'self' https://kbkdtitejsexeatyqwbn.supabase.co wss://kbkdtitejsexeatyqwbn.supabase.co; media-src 'self' blob:; frame-src https: http:; font-src 'self'")
             return self.send(200, data, MIME[".html"], {"Content-Security-Policy": csp})
         return self.send(200, data, MIME.get(os.path.splitext(p)[1], "application/octet-stream"))

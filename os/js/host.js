@@ -57,6 +57,18 @@
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
     },
+    mc: {
+      status: () => api('mc/status'),
+      versions: () => api('mc/versions'),
+      create: (o) => api('mc/create', o),
+      addMod: (name, slug) => api('mc/add_mod', { name, slug }),
+      removeMod: (name, file) => api('mc/remove_mod', { name, file }),
+      search: (query, version) => api('mc/search', { query, version }),
+      launch: (name, server) => api('mc/launch', { name, server: server || '' }),
+      remove: (name) => api('mc/delete', { name }),
+      servers: (servers) => api('mc/servers', { servers }),
+      openPrism: () => api('mc/prism', {}),
+    },
     ai: {
       status: () => api('ai/status'),
       setKey: (key) => api('ai/key', { key }),
@@ -112,6 +124,34 @@
   const sim = {
     real: false,
     mediaUrl: () => null,
+    mc: (() => {
+      const st = { prism: false, signed_in: false, instances: [], servers: [{ name: 'Hypixel', address: 'mc.hypixel.net' }], jobs: {} };
+      const mr = async (path) => { const r = await fetch('https://api.modrinth.com/v2' + path); if (!r.ok) throw new Error('Modrinth answered ' + r.status); return r.json(); };
+      return {
+        async status() { return JSON.parse(JSON.stringify(st)); },
+        async versions() {
+          try { const m = await (await fetch('https://piston-meta.mojang.com/mc/game/version_manifest_v2.json')).json(); return { latest: m.latest.release, releases: m.versions.filter((v) => v.type === 'release').map((v) => v.id).slice(0, 80) }; }
+          catch (e) { return { latest: '1.21.4', releases: ['1.21.4', '1.21.1', '1.20.1'] }; }
+        },
+        async create(o) {
+          if (st.instances.find((i) => i.name === o.name)) throw new Error('There’s already an installation called ' + o.name);
+          const mods = o.loader === 'fabric' ? (o.optimize ? ['sodium.jar', 'lithium.jar', 'ferrite-core.jar', 'modernfix.jar', 'entityculling.jar', 'immediatelyfast.jar', 'fabric-api.jar'] : []).concat((o.mods || []).map((m) => m + '.jar')) : [];
+          st.instances.push({ name: o.name, version: o.version, loader: o.loader === 'fabric' ? 'Fabric' : 'Vanilla', ram: o.ram, mods, played: '' });
+          return { ok: true };
+        },
+        async addMod(name, slug) { const i = st.instances.find((x) => x.name === name); if (i) i.mods.push(slug + '.jar'); return { ok: true }; },
+        async removeMod(name, file) { const i = st.instances.find((x) => x.name === name); if (i) i.mods = i.mods.filter((m) => m !== file); return sim.mc.status(); },
+        async search(query, version) {
+          const facets = [['project_type:mod'], ['categories:fabric']]; if (version) facets.push(['versions:' + version]);
+          const r = await mr('/search?' + new URLSearchParams({ query: query || '', limit: '24', facets: JSON.stringify(facets), index: query ? 'relevance' : 'downloads' }));
+          return { hits: r.hits.map((h) => ({ slug: h.slug, title: h.title, description: h.description, downloads: h.downloads, icon: h.icon_url || '', author: h.author })) };
+        },
+        async launch() { throw new Error('Minecraft runs on the installed Zurbax OS'); },
+        async remove(name) { st.instances = st.instances.filter((i) => i.name !== name); return sim.mc.status(); },
+        async servers(list) { st.servers = list; return sim.mc.status(); },
+        async openPrism() { throw new Error('Available on the installed Zurbax OS'); },
+      };
+    })(),
     security: {
       async status() { return { firewall: true, ptrace: true, kptr: true, bpf: true, symlinks: true, syncookies: true, live: true, preview: true }; },
       async firewall(on) { return Object.assign(await sim.security.status(), { firewall: !!on }); },
