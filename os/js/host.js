@@ -60,6 +60,7 @@
     mc: {
       status: () => api('mc/status'),
       versions: () => api('mc/versions'),
+      patchnotes: () => api('mc/patchnotes'),
       create: (o) => api('mc/create', o),
       addMod: (name, slug) => api('mc/add_mod', { name, slug }),
       removeMod: (name, file) => api('mc/remove_mod', { name, file }),
@@ -145,6 +146,10 @@
           const facets = [['project_type:mod'], ['categories:fabric']]; if (version) facets.push(['versions:' + version]);
           const r = await mr('/search?' + new URLSearchParams({ query: query || '', limit: '24', facets: JSON.stringify(facets), index: query ? 'relevance' : 'downloads' }));
           return { hits: r.hits.map((h) => ({ slug: h.slug, title: h.title, description: h.description, downloads: h.downloads, icon: h.icon_url || '', author: h.author })) };
+        },
+        async patchnotes() {
+          const d = await (await fetch('https://launchercontent.mojang.com/v2/javaPatchNotes.json')).json();
+          return { notes: d.entries.slice(0, 40).map((e) => ({ title: e.title, version: e.version, type: e.type, date: e.date, text: e.shortText, image: e.image && e.image.url ? 'https://launchercontent.mojang.com' + e.image.url : '' })) };
         },
         async launch() { throw new Error('Minecraft runs on the installed Zurbax OS'); },
         async remove(name) { st.instances = st.instances.filter((i) => i.name !== name); return sim.mc.status(); },

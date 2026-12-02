@@ -1875,6 +1875,18 @@ def mc_servers(servers):
     return mc_status()
 
 
+def mc_patchnotes():
+    d = _get_json("https://launchercontent.mojang.com/v2/javaPatchNotes.json")
+    out = []
+    for e in d.get("entries", [])[:40]:
+        img = (e.get("image") or {}).get("url") or ""
+        out.append({"title": str(e.get("title", ""))[:120], "version": str(e.get("version", ""))[:40],
+                    "type": e.get("type", ""), "date": str(e.get("date", ""))[:30],
+                    "text": str(e.get("shortText", ""))[:600],
+                    "image": ("https://launchercontent.mojang.com" + img) if img.startswith("/") else ""})
+    return {"notes": out}
+
+
 def mc_open_prism():
     if not _prism_installed():
         raise ApiError("Install the game engine first", 409)
@@ -1907,6 +1919,7 @@ ROUTES_GET = {
     "ai/status": lambda q: ai_status(),
     "mc/status": lambda q: mc_status(),
     "mc/versions": lambda q: mc_versions(),
+    "mc/patchnotes": lambda q: mc_patchnotes(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -2131,7 +2144,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if p.endswith("index.html"):
             meta = ('<meta name="zurbax-host" content="%s">' % TOKEN).encode()
             data = data.replace(b"<head>", b"<head>\n" + meta, 1)
-            csp = ("default-src 'self'; img-src 'self' data: blob: https://dl.flathub.org https://cdn.modrinth.com; style-src 'self' 'unsafe-inline'; "
+            csp = ("default-src 'self'; img-src 'self' data: blob: https://dl.flathub.org https://cdn.modrinth.com https://launchercontent.mojang.com; style-src 'self' 'unsafe-inline'; "
                    "script-src 'self'; connect-src 'self' https://kbkdtitejsexeatyqwbn.supabase.co wss://kbkdtitejsexeatyqwbn.supabase.co; media-src 'self' blob:; frame-src https: http:; font-src 'self'")
             return self.send(200, data, MIME[".html"], {"Content-Security-Policy": csp})
         return self.send(200, data, MIME.get(os.path.splitext(p)[1], "application/octet-stream"))

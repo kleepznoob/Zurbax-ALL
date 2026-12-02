@@ -38,13 +38,14 @@
       win.body.appendChild(el('div', { class: 'cr' }, [nav, main]));
       win.onClose(() => clearTimeout(poll));
 
-      const TABS = [['play', 'Play', 'play'], ['create', 'New installation', 'plus'], ['mods', 'Mods', 'apps'], ['servers', 'Servers', 'network'], ['settings', 'Settings', 'settings']];
+      const TABS = [['play', 'Play', 'play'], ['versions', 'Versions', 'storage'], ['mods', 'Mods', 'apps'], ['servers', 'Servers', 'network'], ['notes', 'Patch notes', 'note'], ['settings', 'Settings', 'settings']];
       function drawNav() {
         nav.innerHTML = '';
         nav.appendChild(el('div', { class: 'cr-brand' }, [blockIcon('zurbax', 34), el('div', {}, [el('b', { text: 'Zurbax Craft' }), el('small', { text: 'Minecraft launcher' })])]));
         TABS.forEach(([id, label, icon]) => nav.appendChild(el('button', { class: 'cr-tab' + (tab === id ? ' on' : ''), onclick: () => { tab = id; draw(); } }, [el('span', { html: Z.icon(icon, 20) }), label])));
         nav.appendChild(el('div', { class: 'ch-fill' }));
         nav.appendChild(el('div', { class: 'cr-acct' }, [el('span', { class: 'cr-dot ' + (st.signed_in ? 'ok' : '') }), el('span', { text: st.signed_in ? 'Signed in' : 'Not signed in' })]));
+        nav.appendChild(el('small', { class: 'cr-ver', text: 'Zurbax Craft 1.0' }));
       }
       async function refresh() {
         try { st = await M().status(); } catch (e) { /* offline */ }
@@ -57,7 +58,7 @@
       function draw() {
         drawNav();
         main.innerHTML = '';
-        ({ play, create, mods, servers, settings })[tab]();
+        ({ play, versions: create, create, mods, servers, notes, settings })[tab]();
       }
       function hero(title, sub) {
         return el('header', { class: 'cr-hero' }, [el('div', { class: 'cr-hero-art', 'aria-hidden': 'true' }), el('div', { class: 'cr-hero-t' }, [el('h2', { text: title }), el('p', { text: sub })])]);
@@ -71,33 +72,52 @@
         ]);
       }
 
-      // ---- Play
+      // ---- Play: a full scene with one big Play button and a version chooser
+      let selected = Z.store.get('craft.selected', null);
       function play() {
-        main.append(hero('Play', st.instances.length ? 'Pick an installation and jump in.' : 'Create your first installation to start playing.'));
-        const b = engineBanner(); if (b) main.appendChild(b);
-        const grid = el('div', { class: 'cr-grid' });
-        st.instances.forEach((inst) => {
-          const job = (st.jobs || {})[inst.name];
-          const busy = job && job.state === 'running';
-          grid.appendChild(el('div', { class: 'cr-card' }, [
-            blockIcon(inst.name, 56),
-            el('div', { class: 'cr-card-t' }, [el('b', { text: inst.name }), el('div', { class: 'cr-chips' }, [el('span', { class: 'cr-chip', text: inst.version }), el('span', { class: 'cr-chip ' + (inst.loader === 'Fabric' ? 'fab' : ''), text: inst.loader }), el('span', { class: 'cr-chip', text: (inst.ram / 1024).toFixed(inst.ram % 1024 ? 1 : 0) + ' GB' }), inst.mods.length ? el('span', { class: 'cr-chip', text: inst.mods.length + ' mods' }) : null])]),
-            busy ? el('div', { class: 'cr-job' }, [el('div', { class: 'ch-spin' }), el('small', { text: job.msg })])
-              : job && job.state === 'error' ? el('small', { class: 'cr-err', text: job.msg }) : null,
-            el('div', { class: 'cr-card-a' }, [
-              el('button', { class: 'btn filled cr-play', disabled: busy, html: Z.icon('play', 18) + 'Play', onclick: async () => { try { await M().launch(inst.name); Z.notify({ title: 'Starting Minecraft', body: inst.name, icon: 'game', app: 'Zurbax Craft' }); } catch (e) { toast('Couldn’t start', e); } } }),
-              inst.loader === 'Fabric' ? el('button', { class: 'icon-btn', title: 'Mods', 'aria-label': 'Mods for ' + inst.name, html: Z.icon('apps', 20), onclick: () => { tab = 'mods'; modsFor = inst.name; draw(); } }) : null,
-              el('button', { class: 'icon-btn', title: 'Delete', 'aria-label': 'Delete ' + inst.name, html: Z.icon('trash', 20), onclick: async () => { if (await Z.confirmDialog('Delete ' + inst.name + '?', 'Its worlds, mods and settings move to the Trash.', 'Delete')) { st = await M().remove(inst.name); draw(); } } }),
-            ]),
-          ]));
-        });
-        grid.appendChild(el('button', { class: 'cr-card cr-new', onclick: () => { tab = 'create'; draw(); } }, [el('span', { html: Z.icon('plus', 34) }), el('b', { text: 'New installation' })]));
-        main.appendChild(grid);
+        const insts = st.instances;
+        if (!insts.find((i) => i.name === selected)) selected = insts[0] ? insts[0].name : null;
+        const cur = insts.find((i) => i.name === selected);
+        const job = cur && (st.jobs || {})[cur.name];
+        const busy = job && job.state === 'running';
+        const chooser = el('select', { class: 'cr-choose', 'aria-label': 'Choose a version', onchange: () => { selected = chooser.value; Z.store.set('craft.selected', selected); draw(); } },
+          insts.length ? insts.map((i) => el('option', { value: i.name, text: i.name + ' · ' + i.version + (i.loader === 'Fabric' ? ' · Fabric' : ''), selected: i.name === selected })) : [el('option', { text: 'Choose a version' })]);
+        let label = 'Play', action = async () => { try { await M().launch(cur.name); Z.notify({ title: 'Starting Minecraft', body: cur.name, icon: 'game', app: 'Zurbax Craft' }); } catch (e) { toast('Couldn’t start', e); } };
+        if (!insts.length) { label = 'Choose a version'; action = () => { tab = 'versions'; draw(); }; }
+        else if (!st.prism) { label = 'Prepare'; action = () => { tab = 'settings'; draw(); }; }
+        else if (!st.signed_in) { label = 'Sign in to play'; action = async () => { try { await M().openPrism(); } catch (e) { toast('Couldn’t open', e); } }; }
+        else if (busy) label = 'Preparing…';
+        const big = el('button', { class: 'cr-bigplay', disabled: busy, onclick: action }, [el('span', { html: Z.icon(label === 'Play' ? 'play' : label === 'Prepare' ? 'download' : 'forward', 30) }), el('b', { text: label })]);
+        main.append(el('section', { class: 'cr-scene' }, [
+          el('div', { class: 'cr-scene-art', 'aria-hidden': 'true' }, [el('i', { class: 'sun' }), el('i', { class: 'cloud c1' }), el('i', { class: 'cloud c2' }), el('i', { class: 'hills' }), el('i', { class: 'ground' })]),
+          el('div', { class: 'cr-scene-ui' }, [
+            el('div', { class: 'cr-scene-title' }, [el('h1', { text: 'Zurbax Craft' }), el('p', { text: cur ? cur.version + ' · ' + cur.loader + (cur.mods.length ? ' · ' + cur.mods.length + ' mods' : '') + ' · ' + Math.round(cur.ram / 1024) + ' GB RAM' : 'Pick a version to get started' })]),
+            busy ? el('div', { class: 'cr-job light' }, [el('div', { class: 'ch-spin' }), el('small', { text: job.msg })]) : null,
+            el('div', { class: 'cr-playbar' }, [chooser, big]),
+          ]),
+        ]));
+        if (insts.length) {
+          const row = el('div', { class: 'cr-row' });
+          insts.forEach((inst) => row.appendChild(el('button', { class: 'cr-mini' + (inst.name === selected ? ' on' : ''), onclick: () => { selected = inst.name; Z.store.set('craft.selected', selected); draw(); } }, [blockIcon(inst.name, 40), el('div', {}, [el('b', { text: inst.name }), el('small', { text: inst.version + ' · ' + inst.loader })])])));
+          row.appendChild(el('button', { class: 'cr-mini add', onclick: () => { tab = 'versions'; draw(); } }, [el('span', { html: Z.icon('plus', 22) }), el('b', { text: 'Add' })]));
+          main.append(el('h3', { class: 'cr-h', text: 'Your installations' }), row);
+        }
       }
 
       // ---- Create
       async function create() {
-        main.append(hero('New installation', 'Any Minecraft version, with or without mods.'));
+        main.append(hero('Versions', 'Your installations, and any Minecraft version to add.'));
+        if (st.instances.length) {
+          const list = el('div', { class: 'cr-vlist' });
+          st.instances.forEach((inst) => {
+            const job = (st.jobs || {})[inst.name];
+            list.appendChild(el('div', { class: 'cr-vrow' }, [blockIcon(inst.name, 40), el('div', { class: 'cr-card-t' }, [el('b', { text: inst.name }), el('div', { class: 'cr-chips' }, [el('span', { class: 'cr-chip', text: inst.version }), el('span', { class: 'cr-chip ' + (inst.loader === 'Fabric' ? 'fab' : ''), text: inst.loader }), el('span', { class: 'cr-chip', text: Math.round(inst.ram / 1024) + ' GB' }), inst.mods.length ? el('span', { class: 'cr-chip', text: inst.mods.length + ' mods' }) : null, job && job.state === 'running' ? el('span', { class: 'cr-chip', text: job.msg }) : null])]),
+              el('button', { class: 'btn tonal', text: inst.name === selected ? 'Selected' : 'Use for Play', disabled: inst.name === selected, onclick: () => { selected = inst.name; Z.store.set('craft.selected', selected); tab = 'play'; draw(); } }),
+              el('button', { class: 'icon-btn', title: 'Delete', 'aria-label': 'Delete ' + inst.name, html: Z.icon('trash', 20), onclick: async () => { if (await Z.confirmDialog('Delete ' + inst.name + '?', 'Its worlds, mods and settings move to the Trash.', 'Delete')) { st = await M().remove(inst.name); draw(); } } })]));
+          });
+          main.append(list);
+        }
+        main.append(el('h3', { class: 'cr-h', text: 'Add a version' }));
         const name = el('input', { class: 'field', maxlength: '40', placeholder: 'My world', value: 'Survival' });
         const ver = el('select', { class: 'field' }, [el('option', { text: 'Loading versions…' })]);
         let loader = 'fabric';
@@ -120,7 +140,7 @@
           go.disabled = true;
           try {
             await M().create({ name: name.value.trim(), version: ver.value, loader, ram: +ram.value * 1024, optimize: loader === 'fabric' && optimize, mods: [] });
-            tab = 'play'; await refresh();
+            selected = name.value.trim(); Z.store.set('craft.selected', selected); tab = 'play'; await refresh();
           } catch (e) { toast('Couldn’t create it', e); go.disabled = false; }
         } });
         main.append(el('div', { class: 'cr-form' }, [
@@ -143,7 +163,7 @@
       async function mods() {
         const fabric = st.instances.filter((i) => i.loader === 'Fabric');
         main.append(hero('Mods', 'Thousands of free mods from Modrinth. Required extras are added for you.'));
-        if (!fabric.length) { main.appendChild(el('div', { class: 'ml-empty' }, [el('span', { html: Z.icon('apps', 34) }), el('div', { text: 'Mods need a Fabric installation.' }), el('button', { class: 'btn tonal', text: 'Create one', onclick: () => { tab = 'create'; draw(); } })])); return; }
+        if (!fabric.length) { main.appendChild(el('div', { class: 'ml-empty' }, [el('span', { html: Z.icon('apps', 34) }), el('div', { text: 'Mods need a Fabric installation.' }), el('button', { class: 'btn tonal', text: 'Create one', onclick: () => { tab = 'versions'; draw(); } })])); return; }
         if (!fabric.find((i) => i.name === modsFor)) modsFor = fabric[0].name;
         const inst = fabric.find((i) => i.name === modsFor);
         const pick = el('select', { class: 'field', onchange: () => { modsFor = pick.value; draw(); } }, fabric.map((i) => el('option', { value: i.name, text: i.name + ' · ' + i.version, selected: i.name === modsFor })));
@@ -194,6 +214,21 @@
           if (!n.value.trim() || !/^[A-Za-z0-9.-]+(:\d{1,5})?$/.test(a.value.trim())) { toast('Check the server', new Error('Enter a name and an address like play.example.net or 1.2.3.4:25565')); return; }
           st = await M().servers((st.servers || []).concat([{ name: n.value.trim(), address: a.value.trim() }])); draw();
         } }, [n, a, el('button', { class: 'btn tonal', type: 'submit', html: Z.icon('plus', 18) + 'Add server' })]));
+      }
+
+      // ---- Patch notes (Mojang's official notes)
+      async function notes() {
+        main.append(hero('Patch notes', 'What’s new in each Minecraft version.'));
+        const box = el('div', { class: 'cr-notes' }, [el('div', { class: 'ch-spin' })]);
+        main.append(box);
+        try {
+          const r = await M().patchnotes();
+          box.innerHTML = '';
+          r.notes.forEach((n) => box.appendChild(el('article', { class: 'cr-note' }, [
+            n.image ? el('img', { src: n.image, alt: '', loading: 'lazy' }) : el('span', { class: 'cr-mod-ph', html: Z.icon('note', 22) }),
+            el('div', {}, [el('div', { class: 'cr-chips' }, [el('span', { class: 'cr-chip ' + (n.type === 'release' ? 'fab' : ''), text: n.type === 'release' ? 'Release' : 'Snapshot' }), el('span', { class: 'muted', style: { fontSize: '.75rem' }, text: new Date(n.date).toLocaleDateString() })]), el('b', { text: n.title }), el('p', { text: n.text })]),
+          ])));
+        } catch (e) { box.innerHTML = ''; box.appendChild(el('div', { class: 'muted', text: e.message })); }
       }
 
       // ---- Settings
