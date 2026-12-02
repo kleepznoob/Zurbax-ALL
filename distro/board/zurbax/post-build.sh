@@ -49,7 +49,7 @@ mkdir -p "$TARGET/var/cache/fontconfig" "$TARGET/var/cache/zpkg"
 FWTAR=$(ls "$(dirname "$0")"/../../../.dl/linux-firmware/linux-firmware-*.tar.xz 2>/dev/null | head -1)
 if [ -n "$FWTAR" ]; then
 	mkdir -p "$TARGET/lib/firmware"
-	tar -xJf "$FWTAR" -C "$TARGET/lib/firmware" --strip-components=1 --wildcards '*/nvidia/*' '*/ath*' '*/mediatek/*' '*/mt7*' '*/rtw88/*' '*/rtw89/*' '*/rtlwifi/*' '*/rtl_bt/*' '*/rtl_nic/*' '*/brcm/*' '*/cypress/*' '*/mrvl/pcie*' '*/mrvl/usb*' '*/mrvl/sd*' '*/libertas/*' '*/qca/*' '*/intel/ibt-*' '*/rt2*' '*/bnx2*' '*/tigon/*' '*/carl9170*' '*/htc_*' '*/ti-connectivity/*' '*/rsi/*' '*/mwl*'
+	tar -xJf "$FWTAR" -C "$TARGET/lib/firmware" --strip-components=1 --wildcards '*/nvidia/*' '*/ath*' '*/mediatek/*' '*/rtw88/*' '*/rtw89/*' '*/rtlwifi/*' '*/rtl_bt/*' '*/rtl_nic/*' '*/brcm/*' '*/cypress/*' '*/mrvl/pcie*' '*/mrvl/usb*' '*/mrvl/sd*' '*/libertas/*' '*/qca/*' '*/intel/ibt-*' '*/rt2*' '*/bnx2*' '*/tigon/*' '*/carl9170*' '*/htc_*' '*/ti-connectivity/*' '*/rsi/*' '*/mwl*'
 	echo "post-build: added NVIDIA + network firmware from $(basename "$FWTAR")"
 else
 	echo "post-build: WARNING linux-firmware tarball not found, no NVIDIA firmware" >&2
