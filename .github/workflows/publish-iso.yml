@@ -1,7 +1,9 @@
 # Publishes the Zurbax OS ISO as a GitHub Release.
 # The ISO is pushed in <100 MB chunks (iso/zurbax-os-*.iso.chunk*) plus a .sha256
-# file to the "iso-release" branch; this job joins and verifies them, then
-# attaches the ISO to the release (split into 2 GB parts if needed).
+# file to the "iso-release" branch; this job verifies them and attaches the ISO
+# to the release, split into 1.9 GB parts when it is over GitHub's 2 GB limit.
+# The release tag is read from iso/tag (default v1.0), so the standard and the
+# full (with apps) editions can be published side by side.
 name: Publish Zurbax OS ISO
 on:
   push:
@@ -13,35 +15,47 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h /
       - uses: actions/checkout@v4
         with:
           lfs: false
-      - name: Join and verify the ISO
+      - name: Verify the ISO
         run: |
           set -euo pipefail
+          rm -rf .git   # the chunks are in the work tree; drop git's copy to save space
           sumfile=$(ls iso/*.iso.sha256)
           name=$(basename "$sumfile" .sha256)
-          cat $(ls iso/"$name".chunk* | sort -V) > "$name"
-          sha256sum -c "$sumfile"   # the .sha256 lists the bare file name, joined here in the repo root
-          echo "ISO=$name" >> "$GITHUB_ENV"
-          ls -lh "$name"
+          sha=$(cut -d' ' -f1 "$sumfile")
+          got=$(cat $(ls iso/"$name".chunk* | sort -V) | sha256sum | cut -d' ' -f1)
+          [ "$got" = "$sha" ] || { echo "checksum mismatch: $got"; exit 1; }
+          size=$(cat iso/"$name".chunk* | wc -c)
+          tag=$(cat iso/tag 2>/dev/null || echo v1.0)
+          { echo "ISO=$name"; echo "SHA=$sha"; echo "SIZE=$size"; echo "TAG=$tag"; } >> "$GITHUB_ENV"
+          echo "$name $size bytes, tag $tag"; df -h /
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          sha=$(cut -d' ' -f1 iso/"$ISO".sha256)
-          size=$(stat -c %s "$ISO")
-          assets=("$ISO" iso/"$ISO".sha256)
-          extra=""
-          if [ "$size" -ge 2000000000 ]; then
-            split -b 1900M -d -a 1 "$ISO" "$ISO.part"
-            assets=("$ISO".part* iso/"$ISO".sha256)
-            extra=$'\n\nThe ISO is bigger than GitHub'"'"$'s 2 GB file limit, so it comes in parts. Download all parts, then join them:\n- Windows: `copy /b '"$ISO"'.part0 + '"$ISO"'.part1 '"$ISO"'`\n- macOS / Linux: `cat '"$ISO"'.part* > '"$ISO"'`'
+          gb=$(awk -v s="$SIZE" 'BEGIN{printf "%.1f", s/1e9}')
+          if [ "$TAG" = v1.0 ]; then
+            title='Zurbax OS 1.0 "Chill"'
+            what="Zurbax OS 1.0 \"Chill\": an original operating system built from source on the Linux kernel."
+          else
+            title='Zurbax OS 1.0 "Chill" — Full edition'
+            what="Zurbax OS 1.0 \"Chill\", **Full edition** (${gb} GB): everything in the standard ISO plus 17 apps ready to use offline — LibreOffice, GIMP, Inkscape, Krita, Blender, VLC, OBS Studio, Audacity, Kdenlive, Steam, Heroic, Lutris, RetroArch, Prism Launcher, VSCodium, GitHub Desktop and Meld."
           fi
-          notes="Zurbax OS 1.0 \"Chill\": an original operating system built from source on the Linux kernel.${extra}
+          split_note=""
+          if [ "$SIZE" -ge 2000000000 ]; then
+            split_note=$'\n\nThe ISO is bigger than GitHub'"'"$'s 2 GB file limit, so it comes in parts. Download all parts, then join them:\n- Windows (Command Prompt, in the download folder): `copy /b '"$ISO"'.part0 + '"$ISO"'.part1 + '"$ISO"'.part2 + '"$ISO"'.part3 '"$ISO"'`\n- macOS / Linux: `cat '"$ISO"'.part* > '"$ISO"'`'
+          fi
+          notes="${what}${split_note}
 
-          **SHA-256:** \`${sha}\`
+          **SHA-256** (of the joined ISO): \`${SHA}\`
 
           ### Put it on a USB stick
           - Windows: [Rufus](https://rufus.ie/) → pick the ISO → *DD image mode* → Start
@@ -50,6 +64,20 @@ jobs:
 
           Boot from the stick (boot menu key is often F12, F11, Esc or F8). Secure Boot must be off.
           In the live session, open **Install Zurbax** to install it to a disk.
-          Needs a 64-bit Intel/AMD PC, 4 GB RAM (2 GB for live), 16 GB disk to install."
-          gh release delete v1.0 --yes --cleanup-tag 2>/dev/null || true
-          gh release create v1.0 --title 'Zurbax OS 1.0 "Chill"' --notes "$notes" --prerelease --target "$GITHUB_SHA" "${assets[@]}"
+          Needs a 64-bit Intel/AMD PC, 4 GB RAM (2 GB for live), 16 GB disk to install (32 GB for the Full edition)."
+          gh release delete "$TAG" --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create "$TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --target "$GITHUB_SHA" iso/"$ISO".sha256
+          if [ "$SIZE" -lt 2000000000 ]; then
+            cat $(ls iso/"$ISO".chunk* | sort -V) > "$ISO"
+            gh release upload "$TAG" --repo "$REPO" "$ISO"
+            exit 0
+          fi
+          # Build, upload and delete one 1.9 GB part at a time.
+          part=$((1900*1024*1024)); n=0; off=0
+          while [ "$off" -lt "$SIZE" ]; do
+            cat $(ls iso/"$ISO".chunk* | sort -V) | tail -c +$((off+1)) | head -c "$part" > "$ISO.part$n"
+            ls -l "$ISO.part$n"
+            gh release upload "$TAG" --repo "$REPO" "$ISO.part$n"
+            rm -f "$ISO.part$n"
+            off=$((off+part)); n=$((n+1))
+          done
