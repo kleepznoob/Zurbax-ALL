@@ -9,9 +9,10 @@ ZURBAX_FLATPAK_SOURCE = flatpak-$(ZURBAX_FLATPAK_VERSION).tar.xz
 ZURBAX_FLATPAK_SITE = https://github.com/flatpak/flatpak/releases/download/$(ZURBAX_FLATPAK_VERSION)
 ZURBAX_FLATPAK_LICENSE = LGPL-2.1+
 ZURBAX_FLATPAK_LICENSE_FILES = COPYING
-ZURBAX_FLATPAK_DEPENDENCIES = host-pkgconf host-libglib2 host-python3 host-bison zurbax-ostree zurbax-appstream \
-	bubblewrap xdg-dbus-proxy libarchive libcurl libxml2 json-glib gdk-pixbuf libgpgme libseccomp $(TARGET_NLS_DEPENDENCIES)
+ZURBAX_FLATPAK_DEPENDENCIES = host-pkgconf host-libglib2 host-python3 host-python-pyparsing host-bison zurbax-ostree zurbax-appstream \
+	bubblewrap xdg-dbus-proxy libarchive libcurl libxml2 json-glib gdk-pixbuf libgpgme libseccomp libfuse3 $(TARGET_NLS_DEPENDENCIES)
 ZURBAX_FLATPAK_CONF_OPTS = \
+	-Dsystem_fusermount=/usr/bin/fusermount3 \
 	-Dhttp_backend=curl -Ddconf=disabled -Dmalcontent=disabled -Dsystem_helper=disabled \
 	-Dsystemd=disabled -Dseccomp=enabled -Dselinux_module=disabled -Dgir=disabled \
 	-Dgtkdoc=disabled -Ddocbook_docs=disabled -Dman=disabled -Dtests=false \

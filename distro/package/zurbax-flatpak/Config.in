@@ -12,5 +12,6 @@ config BR2_PACKAGE_ZURBAX_FLATPAK
 	select BR2_PACKAGE_LIBGPGME
 	select BR2_PACKAGE_LIBSECCOMP
 	select BR2_PACKAGE_CA_CERTIFICATES
+	select BR2_PACKAGE_LIBFUSE3
 	help
 	  Flatpak: installs sandboxed apps from Flathub for the Zurbax Store.
