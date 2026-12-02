@@ -8,7 +8,7 @@ c() { [ -t 1 ] && printf '\033[%sm' "$1"; }
 R=$(c 0); B=$(c 1); P=$(c '38;5;220'); A=$(c '38;5;221'); D=$(c '38;5;244')
 
 osr() { sed -n "s/^$1=\"\{0,1\}\([^\"]*\)\"\{0,1\}$/\1/p" /etc/os-release 2>/dev/null | head -n1; }
-human() { awk -v b="$1" 'BEGIN{split("B KiB MiB GiB TiB",u," ");i=1;while(b>=1024&&i<5){b/=1024;i++};printf (i>1?"%.1f %s":"%d %s"),b,u[i]}'; }
+human() { awk -v b="${1:-0}" 'BEGIN{split("B KiB MiB GiB TiB",u," ");i=1;while(b>=1024&&i<5){b/=1024;i++};printf (i>1?"%.1f %s":"%d %s"),b,u[i]}'; }
 
 os="$(osr PRETTY_NAME)"; [ -n "$os" ] || os="Zurbax OS"
 grep -qw zurbax.live /proc/cmdline 2>/dev/null && os="$os (live)"
@@ -35,7 +35,7 @@ gpu=$(lspci -mm 2>/dev/null | awk -F'"' '/VGA|3D|Display/{print $4" "$6; exit}' 
 mt=$(awk '/MemTotal/{print $2*1024}' /proc/meminfo); ma=$(awk '/MemAvailable/{print $2*1024}' /proc/meminfo)
 mem="$(human $((mt-ma))) / $(human "$mt")"
 disk=$(df -B1 / 2>/dev/null | awk 'NR==2{print $3" "$2}')
-disk="$(human ${disk% *}) / $(human ${disk#* })"
+if [ -n "$disk" ]; then disk="$(human "${disk% *}") / $(human "${disk#* }")"; else disk="live (in memory)"; fi
 bat=""
 for b in /sys/class/power_supply/BAT*; do
 	[ -r "$b/capacity" ] && bat="$(cat "$b/capacity")% ($(cat "$b/status" 2>/dev/null))" && break
