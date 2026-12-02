@@ -1,3 +1,4 @@
 #!/bin/sh
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 # Addresses + DNS for wired and Wi-Fi networks (iwd only handles joining Wi-Fi).
 exec dhcpcd -B -q
