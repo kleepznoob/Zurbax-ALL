@@ -1,0 +1,75 @@
+# Builds Zurbax Chat for Windows, macOS and Linux and publishes it as the
+# "chat-v1.0" GitHub Release. Runs when the chat app changes, or by hand.
+name: Build Zurbax Chat desktop apps
+
+on:
+  push:
+    paths:
+      - "chat/**"
+      - "chat-desktop/**"
+      - "os/js/apps/chat.js"
+      - "os/js/account.js"
+      - "os/css/chat.css"
+      - ".github/workflows/chat-desktop.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bundle the chat web app
+        shell: bash
+        run: ./chat-desktop/prepare.sh
+      - name: Build
+        working-directory: chat-desktop
+        shell: bash
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: |
+          npm install --no-audit --no-fund
+          npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zurbax-chat-${{ matrix.os }}
+          path: |
+            chat-desktop/dist/*.exe
+            chat-desktop/dist/*.dmg
+            chat-desktop/dist/*.AppImage
+            chat-desktop/dist/*.deb
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          ls -la out
+          notes="Zurbax Chat 1.0: free servers, channels, friends and direct messages.
+
+          - **Windows:** \`Zurbax-Chat-Setup-1.0.0.exe\` (installer) or \`Zurbax-Chat-Portable-1.0.0.exe\`
+          - **macOS:** \`Zurbax-Chat-1.0.0-mac-universal.dmg\` (not notarized: right-click the app > Open the first time)
+          - **Linux:** \`.AppImage\` (any distro) or \`.deb\` (Debian, Ubuntu, Mint)
+          - **Browser:** https://zurbax.com/chat/
+          - **Zurbax OS:** built in (top-right corner notch)"
+          gh release delete chat-v1.0 --repo "$REPO" --yes --cleanup-tag 2>/dev/null || true
+          gh release create chat-v1.0 --repo "$REPO" --title "Zurbax Chat 1.0" --notes "$notes" --target "$GITHUB_SHA" out/*
