@@ -6,6 +6,7 @@
   const el = Z.el;
 
   const PAGES = [
+    ['account', 'Zurbax account', 'user'],
     ['network', 'Network & internet', 'wifi'],
     ['style', 'Wallpaper & style', 'palette'],
     ['display', 'Display', 'display'],
@@ -15,6 +16,10 @@
     ['apps', 'Apps & taskbar', 'apps'],
     ['windows', 'Windows apps', 'windowsApp'],
     ['storage', 'Storage', 'storage'],
+    ['privacy', 'Privacy & security', 'shield'],
+    ['gaming', 'Gaming', 'game'],
+    ['power', 'Power & battery', 'battery'],
+    ['shortcuts', 'Keyboard shortcuts', 'key'],
     ['access', 'Accessibility', 'access'],
     ['system', 'System & time', 'clock'],
     ['about', 'About Zurbax OS', 'info'],
@@ -303,6 +308,109 @@
       setTimeout(() => ac.close(), 1200);
     } catch (e) { /* no audio */ }
   }
+
+  // ---------------------------------------------------------------- extra pages
+  const okRow = (ok, title, sub) => el('div', { class: 'li' }, [el('span', { class: 'sec-dot ' + (ok ? 'ok' : 'warn'), html: Z.icon(ok ? 'check' : 'info', 18) }), el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), el('div', { class: 'li-sub', text: sub })])]);
+  const realSwitch = (title, sub, on, fn) => {
+    const sw = el('span', { class: 'switch' + (on ? ' on' : ''), role: 'switch', 'aria-checked': String(!!on) });
+    const b = el('button', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: title }), el('div', { class: 'li-sub', text: sub })]), sw]);
+    b.addEventListener('click', async () => {
+      const v = !sw.classList.contains('on'); b.disabled = true;
+      try { await fn(v); sw.classList.toggle('on', v); sw.setAttribute('aria-checked', String(v)); }
+      catch (e) { Z.notify({ title: title, body: e.message, icon: 'info' }); }
+      b.disabled = false;
+    });
+    return b;
+  };
+  Object.assign(render, {
+    account(p) {
+      const draw = () => {
+        p.querySelectorAll('.acct-area').forEach((x) => x.remove());
+        const area = el('div', { class: 'acct-area' });
+        const st = Z.account.state;
+        if (st.user) {
+          const pr = st.profile || {};
+          area.append(list([
+            infoRow(pr.display_name || Z.account.username(), '@' + Z.account.username() + ' · signed in', 'user'),
+            infoRow('Open Zurbax Chat', 'Servers, friends and messages', 'chat', () => Z.chat.open()),
+            infoRow('Sign out', 'You can sign back in any time', 'logout', async () => { await Z.account.signOut(); draw(); }),
+          ]));
+        } else {
+          area.append(el('p', { class: 'muted', text: 'One free account for Zurbax Chat and everything coming next. Just a username and a password.' }), Z.accountForm({ onDone: draw }));
+        }
+        p.appendChild(area);
+      };
+      draw();
+    },
+    async privacy(p) {
+      const box = el('div');
+      p.appendChild(box);
+      const draw = (st) => {
+        box.innerHTML = '';
+        const all = st.firewall && st.ptrace && st.kptr && st.bpf && st.symlinks;
+        box.append(
+          el('div', { class: 'sec-hero ' + (all ? 'ok' : 'warn') }, [el('span', { html: Z.icon('shield', 34) }), el('div', {}, [el('b', { text: all ? 'Your computer is protected' : 'Some protection is off' }), el('div', { class: 'li-sub', text: st.preview ? 'Web preview: these show what the installed OS does.' : 'Firewall, kernel hardening and sandboxed apps.' })])]),
+          el('h3', { class: 'sec-h', text: 'Protection' }),
+          list([
+            realSwitch('Firewall', 'Block every incoming connection this computer didn’t ask for', st.firewall, async (on) => draw(await Z.host.security.firewall(on))),
+            okRow(st.ptrace && st.kptr, 'Process isolation', 'Apps can’t read each other’s memory or kernel addresses'),
+            okRow(st.bpf && st.symlinks, 'Kernel hardening', 'Locked-down BPF, protected links and files, network spoofing filters'),
+            okRow(true, 'Sandboxed store apps', 'Apps from the store run in a Flatpak sandbox with only the access they need'),
+            okRow(true, 'Safer browsing', 'Firefox uses HTTPS-only mode and strict tracking protection'),
+          ]),
+          el('h3', { class: 'sec-h', text: 'Screen lock' }),
+          list([
+            segRow('Lock automatically', 'After this long without using the computer', 'autoLock', [[0, 'Never'], [2, '2 min'], [5, '5 min'], [15, '15 min']]),
+            switchRow('Lock when Zurbax starts', 'Ask for your password after starting up', 'lockOnStart'),
+            switchRow('Hide notification text when locked', 'Only show which app sent it', 'privateNotifs'),
+          ]),
+        );
+      };
+      draw(await Z.host.security.status());
+    },
+    async gaming(p) {
+      const st = await Z.host.game.status().catch(() => ({ controllers: [] }));
+      p.append(
+        list([
+          infoRow('Open the game menu', 'Super + G · capture, performance, FPS counters', 'game', () => Z.shell.showOverlay('game')),
+          realSwitch('Performance mode', 'Full CPU and GPU clocks while you play', st.performance, async (on) => Z.host.game.set('performance', on)),
+          realSwitch('FPS counter in games', 'MangoHud for Flathub games such as Steam', st.fps, async (on) => Z.host.game.set('fps', on)),
+          infoRow('Get games', 'Steam, Lutris, Heroic, emulators and more from the store', 'store', () => Z.wm.open('store')),
+        ]),
+        el('h3', { class: 'sec-h', text: 'Controllers' }),
+        list((st.controllers || []).length ? st.controllers.map((n) => infoRow(n, 'Connected', 'game')) : [infoRow('No controller connected', 'Xbox, PlayStation, Switch, Steam and most USB or Bluetooth pads work', 'game')]),
+      );
+    },
+    async power(p) {
+      let bat = null;
+      try { bat = (await Z.host.sysinfo()).battery; } catch (e) { /* */ }
+      const st = await Z.host.game.status().catch(() => ({}));
+      p.append(
+        list([
+          infoRow('Battery', bat ? Math.round(bat.level) + '%' + (bat.charging ? ' · charging' : '') : 'No battery (desktop computer)', 'battery'),
+          realSwitch('Best performance', 'Highest CPU and GPU speed. On battery this uses more power.', st.performance, async (on) => Z.host.game.set('performance', on)),
+          infoRow('When plugged in', 'Zurbax automatically asks the CPU for full speed', 'power'),
+          infoRow('On battery', 'Zurbax keeps the CPU balanced to save power', 'battery'),
+        ]),
+        el('h3', { class: 'sec-h', text: 'Screen' }),
+        list([sliderRow('Brightness', 'brightness', 'brightness', 10, 100), segRow('Lock automatically', 'After this long without using the computer', 'autoLock', [[0, 'Never'], [2, '2 min'], [5, '5 min'], [15, '15 min']])]),
+      );
+    },
+    shortcuts(p) {
+      const K = [['Super', 'Open apps'], ['Super + G', 'Game menu'], ['Super + A', 'Control center'], ['Super + N', 'Notifications'], ['Super + C', 'AI assistant panel'], ['Super + E', 'Files'], ['Super + I', 'Settings'], ['Super + L', 'Lock'], ['Super + Enter', 'Terminal'], ['Ctrl + Alt + T', 'Terminal'], ['Super + F', 'Full screen'], ['Super + Down', 'Minimize window'], ['Alt + Tab', 'Switch windows'], ['Super + 1…4', 'Switch workspace'], ['Ctrl + Alt + Del', 'Power menu'], ['Super + drag', 'Move any window'], ['Super + right-drag', 'Resize any window']];
+      p.append(el('div', { class: 'list' }, K.map(([k, d]) => el('div', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: d })]), el('div', { class: 'kbd-row' }, k.split(' + ').map((x) => el('kbd', { text: x })))]))));
+    },
+  });
+
+  // Lock after a while without input (Settings > Privacy & security)
+  (function autoLock() {
+    let last = Date.now();
+    ['pointermove', 'keydown', 'pointerdown', 'wheel'].forEach((e) => window.addEventListener(e, () => { last = Date.now(); }, { passive: true, capture: true }));
+    setInterval(() => {
+      const m = +S.get('autoLock') || 0;
+      if (m > 0 && Date.now() - last > m * 60000 && !document.body.classList.contains('locked') && Z.lock) { last = Date.now(); Z.lock(); }
+    }, 15000);
+  })();
 
   Z.registerApp({
     id: 'settings', name: 'Settings', icon: 'settings', hue: 210, single: true, w: 900, h: 620, keywords: 'preferences wallpaper theme wifi display sound',

@@ -17,6 +17,15 @@
       "FeatureRecommendations": false,
       "MoreFromMozilla": false,
       "Locked": false
-    }
+    },
+    "HttpsOnlyMode": "enabled",
+    "EnableTrackingProtection": {
+      "Value": true,
+      "Locked": false,
+      "Cryptomining": true,
+      "Fingerprinting": true,
+      "EmailTracking": true
+    },
+    "DisableFirefoxStudies": true
   }
 }

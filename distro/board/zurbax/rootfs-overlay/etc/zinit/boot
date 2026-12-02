@@ -54,3 +54,9 @@ for p in /sys/devices/system/cpu/cpufreq/policy*; do
 		echo schedutil >"$p/scaling_governor"
 	fi
 done
+
+# Security: kernel hardening + firewall (turn off with: sudo zurbax-security firewall off)
+for f in /etc/sysctl.d/*.conf; do [ -r "$f" ] && sysctl -q -p "$f" >/dev/null 2>&1; done
+if [ "$(cat /etc/zurbax/firewall-state 2>/dev/null || echo on)" = on ] && [ -x /usr/sbin/nft ]; then
+	nft -f /etc/zurbax/firewall.nft 2>/dev/null || echo "zurbax: firewall rules failed to load" >&2
+fi

@@ -1,0 +1,21 @@
+#!/usr/sbin/nft -f
+# Zurbax OS firewall: nothing gets in unless this computer asked for it.
+flush ruleset
+table inet zurbax {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		iif "lo" accept
+		meta l4proto { icmp, ipv6-icmp } limit rate 20/second accept
+		udp dport 68 accept comment "DHCP replies"
+		udp dport 546 accept comment "DHCPv6 replies"
+		udp dport 5353 ip daddr 224.0.0.251 accept comment "mDNS (printers, casting)"
+	}
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+	chain output {
+		type filter hook output priority filter; policy accept;
+	}
+}

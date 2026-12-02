@@ -62,6 +62,8 @@
     welcomed: false,
     lockOnStart: true,
     dockAutohide: false,
+    autoLock: 0,           // minutes, 0 = never
+    privateNotifs: false,
   };
   let settings = Object.assign({}, DEFAULTS, Z.store.get('settings', {}));
   Z.settings = {

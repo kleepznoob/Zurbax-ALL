@@ -432,3 +432,14 @@ body.in-setup #dock, body.in-setup .hot, body.in-setup .bump { opacity: 0; point
 .suc.search span { flex: 1; opacity: .7; white-space: nowrap; }
 .suc.search span:first-child, .suc.search span:last-child { flex: none; opacity: 1; display: grid; }
 @media (max-width: 900px), (max-height: 560px) { .su-cards { display: none; } }
+
+/* settings: privacy & security, shortcuts */
+.sec-hero { display: flex; align-items: center; gap: 16px; padding: 18px 20px; border-radius: 26px; margin-bottom: 8px; background: var(--primary-container); color: var(--on-primary-container); }
+.sec-hero.warn { background: var(--sc3); color: var(--on-surface); }
+.sec-hero b { font-size: 1.1rem; }
+.sec-h { margin: 22px 4px 8px; font-size: .85rem; font-weight: 600; color: var(--primary); }
+.sec-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; flex: none; }
+.sec-dot.ok { background: var(--primary-container); color: var(--on-primary-container); }
+.sec-dot.warn { background: var(--sc4); color: var(--on-surface-variant); }
+.kbd-row { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+.kbd-row kbd { font: 600 .78rem var(--font); padding: 4px 10px; border-radius: 8px; background: var(--sc3); border-bottom: 2px solid var(--sc4); }

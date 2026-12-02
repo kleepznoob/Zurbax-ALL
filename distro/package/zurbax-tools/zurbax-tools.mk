@@ -26,6 +26,7 @@ define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
 	$(INSTALL) -D -m 0755 $(@D)/files/zbridge-peinfo $(TARGET_DIR)/usr/libexec/zurbax/zbridge-peinfo
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-suspend $(TARGET_DIR)/usr/libexec/zurbax/zurbax-suspend
 	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-perf $(TARGET_DIR)/usr/libexec/zurbax/zurbax-perf
+	$(INSTALL) -D -m 0755 $(@D)/files/zurbax-security $(TARGET_DIR)/usr/libexec/zurbax/zurbax-security
 	$(INSTALL) -D -m 0755 $(@D)/zurbax-checkpass $(TARGET_DIR)/usr/libexec/zurbax/zurbax-checkpass
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge.svg $(TARGET_DIR)/usr/share/icons/hicolor/scalable/apps/zbridge.svg
 	$(INSTALL) -D -m 0644 $(@D)/files/zbridge-open.desktop $(TARGET_DIR)/usr/share/applications/zbridge-open.desktop

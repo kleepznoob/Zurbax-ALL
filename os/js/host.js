@@ -57,6 +57,10 @@
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
     },
+    security: {
+      status: () => api('security/status'),
+      firewall: (on) => api('security/firewall', { on: !!on }),
+    },
     game: {
       status: () => api('game/status'),
       record: (on) => api('game/record', { on: !!on }),
@@ -104,6 +108,10 @@
   const sim = {
     real: false,
     mediaUrl: () => null,
+    security: {
+      async status() { return { firewall: true, ptrace: true, kptr: true, bpf: true, symlinks: true, syncookies: true, live: true, preview: true }; },
+      async firewall(on) { return Object.assign(await sim.security.status(), { firewall: !!on }); },
+    },
     game: {
       async status() {
         let pads = [];

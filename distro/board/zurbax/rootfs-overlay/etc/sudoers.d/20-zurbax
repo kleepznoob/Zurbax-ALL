@@ -1,3 +1,3 @@
 # Desktop power buttons work without a password.
-%wheel ALL=(root) NOPASSWD: /usr/bin/zctl poweroff, /usr/bin/zctl reboot, /usr/libexec/zurbax/zurbax-suspend, /usr/libexec/zurbax/zurbax-perf performance, /usr/libexec/zurbax/zurbax-perf balanced
+%wheel ALL=(root) NOPASSWD: /usr/bin/zctl poweroff, /usr/bin/zctl reboot, /usr/libexec/zurbax/zurbax-suspend, /usr/libexec/zurbax/zurbax-perf performance, /usr/libexec/zurbax/zurbax-perf balanced, /usr/libexec/zurbax/zurbax-security firewall on, /usr/libexec/zurbax/zurbax-security firewall off, /usr/libexec/zurbax/zurbax-security firewall status
 %wheel ALL=(ALL:ALL) ALL

@@ -1519,6 +1519,38 @@ def game_set(key, on):
     return game_status()
 
 
+# ------------------------------------------------------------------ security
+def _sysctl(name):
+    try:
+        with open("/proc/sys/" + name.replace(".", "/")) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def security_status():
+    fw = subprocess.run(["sudo", "-n", "/usr/libexec/zurbax/zurbax-security", "firewall", "status"],
+                        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10)
+    checks = {
+        "firewall": fw.stdout.strip() == "on",
+        "ptrace": _sysctl("kernel.yama.ptrace_scope") not in (None, "0"),
+        "kptr": _sysctl("kernel.kptr_restrict") not in (None, "0"),
+        "bpf": _sysctl("kernel.unprivileged_bpf_disabled") not in (None, "0"),
+        "symlinks": _sysctl("fs.protected_symlinks") == "1",
+        "syncookies": _sysctl("net.ipv4.tcp_syncookies") == "1",
+        "live": is_live(),
+    }
+    return checks
+
+
+def security_firewall(on):
+    r = subprocess.run(["sudo", "-n", "/usr/libexec/zurbax/zurbax-security", "firewall", "on" if on else "off"],
+                       stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+    if r.returncode != 0:
+        raise ApiError("Couldn't change the firewall", 500)
+    return security_status()
+
+
 # ------------------------------------------------------------------ HTTP
 
 def S(body, key, typ=str, default=None):
@@ -1540,6 +1572,7 @@ ROUTES_GET = {
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
     "game/status": lambda q: game_status(),
+    "security/status": lambda q: security_status(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -1579,6 +1612,7 @@ ROUTES_POST = {
     "game/record": lambda b: game_record(bool(b.get("on"))),
     "game/screenshot": lambda b: game_screenshot(),
     "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),
+    "security/firewall": lambda b: security_firewall(bool(b.get("on"))),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}

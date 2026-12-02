@@ -1,0 +1,10 @@
+#!/bin/sh
+# zurbax-security firewall <on|off|status>
+# Root helper for Settings > Privacy & security (allowed via sudoers for wheel).
+state=/etc/zurbax/firewall-state
+case "$1 $2" in
+	"firewall on")  nft -f /etc/zurbax/firewall.nft && echo on >"$state" && echo on ;;
+	"firewall off") nft flush ruleset && echo off >"$state" && echo off ;;
+	"firewall status") if nft list table inet zurbax >/dev/null 2>&1; then echo on; else echo off; fi ;;
+	*) echo "usage: zurbax-security firewall on|off|status" >&2; exit 2 ;;
+esac

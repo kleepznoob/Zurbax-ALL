@@ -451,7 +451,8 @@
   Z.on('notify', (n) => {
     notifs.unshift(n); if (notifs.length > 40) notifs.pop(); saveNotifs();
     if (S.get('dnd') || openOverlay === 'notifs') { if (openOverlay === 'notifs') renderNotifs(); return; }
-    const t = notifEl(n, () => dismiss());
+    const priv = S.get('privateNotifs') && body.classList.contains('locked');
+    const t = notifEl(priv ? Object.assign({}, n, { body: 'New notification' }) : n, () => dismiss());
     t.classList.add('in');
     const box = $('#toasts'); box.prepend(t);
     while (box.children.length > 3) box.lastChild.remove();
