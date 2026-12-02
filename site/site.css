@@ -168,3 +168,7 @@ h3 { margin: 0 0 8px; font-size: 1.25rem; font-weight: 600; }
   .cta .btn { width: 100%; }
   .tabs button { padding: 10px 12px; }
 }
+
+/* Zurbax Chat section */
+.chat-get { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.chat-note { text-align: center; color: var(--muted, #b9b2a6); margin-top: 14px; font-size: .92rem; }

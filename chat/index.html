@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zurbax Chat</title>
+<meta name="description" content="Zurbax Chat: free servers, channels, friends and direct messages. In your browser, on Windows, macOS, Linux and Zurbax OS.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../os/css/shell.css">
+<link rel="stylesheet" href="../os/css/chat.css">
+<link rel="stylesheet" href="chat.css">
+</head>
+<body class="zc">
+  <section id="chat" aria-label="Zurbax Chat"></section>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="../os/js/core.js"></script>
+  <script src="standalone.js"></script>
+  <script src="../os/vendor/supabase-2.49.4.js"></script>
+  <script src="../os/js/account.js"></script>
+  <script src="../os/js/apps/chat.js"></script>
+  <script>
+    Z.applyTheme();
+    Z.chat.open();
+  </script>
+</body>
+</html>

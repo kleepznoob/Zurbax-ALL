@@ -1,0 +1,30 @@
+{
+  "name": "zurbax-chat",
+  "productName": "Zurbax Chat",
+  "version": "1.0.0",
+  "description": "Free servers, channels, friends and direct messages.",
+  "main": "main.js",
+  "author": "Zurbax",
+  "license": "MIT",
+  "homepage": "https://zurbax.com/chat/",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.zurbax.chat",
+    "productName": "Zurbax Chat",
+    "artifactName": "Zurbax-Chat-${version}-${os}-${arch}.${ext}",
+    "files": ["main.js", "build/icon.png", "app/**"],
+    "directories": { "output": "dist", "buildResources": "build" },
+    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Zurbax-Chat-Setup-${version}.${ext}" },
+    "portable": { "artifactName": "Zurbax-Chat-Portable-${version}.${ext}" },
+    "mac": { "target": [{ "target": "dmg", "arch": ["universal"] }], "category": "public.app-category.social-networking", "icon": "build/icon.png", "identity": null },
+    "linux": { "target": ["AppImage", "deb"], "category": "Network;Chat;", "icon": "build/icon.png", "maintainer": "Zurbax" }
+  }
+}
