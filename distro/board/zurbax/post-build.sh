@@ -55,3 +55,7 @@ else
 	echo "post-build: WARNING linux-firmware tarball not found, no NVIDIA firmware" >&2
 fi
 
+
+# App packs: Flathub apps pre-installed into the image (board/zurbax/app-packs.txt).
+# Set ZURBAX_SKIP_APPS=1 for a small ISO without them.
+"$(dirname "$0")/preinstall-apps.sh" "$TARGET" "$(dirname "$0")/app-packs.txt"

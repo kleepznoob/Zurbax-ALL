@@ -1,0 +1,28 @@
+# Apps pre-installed in the Zurbax OS image (Flathub IDs), grouped in packs.
+# The build installs them with the image's own Flatpak (see preinstall-apps.sh).
+# Lines starting with # are ignored.
+
+# Office & creative
+org.libreoffice.LibreOffice
+org.gimp.GIMP
+org.inkscape.Inkscape
+org.kde.krita
+org.blender.Blender
+
+# Media
+org.videolan.VLC
+com.obsproject.Studio
+org.audacityteam.Audacity
+org.kde.kdenlive
+
+# Gaming
+com.valvesoftware.Steam
+com.heroicgameslauncher.hgl
+net.lutris.Lutris
+org.libretro.RetroArch
+org.prismlauncher.PrismLauncher
+
+# Developer
+com.visualstudio.code
+io.github.shiftey.Desktop
+org.gnome.meld
