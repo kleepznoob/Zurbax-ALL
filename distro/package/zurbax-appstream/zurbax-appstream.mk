@@ -15,7 +15,7 @@ ZURBAX_APPSTREAM_INSTALL_STAGING = YES
 ZURBAX_APPSTREAM_DEPENDENCIES = host-gperf host-pkgconf libglib2 libcurl libxml2 libyaml libxmlb $(TARGET_NLS_DEPENDENCIES)
 ZURBAX_APPSTREAM_CONF_OPTS = \
 	-Dstemming=false -Dsystemd=false -Dvapi=false -Dqt=false -Dcompose=false \
-	-Dbash-completion=false -Dapt-support=false -Dgir=false -Dsvg-support=false \
-	-Dzstd-support=false -Ddocs=false -Dapidocs=false -Dinstall-docs=false -Dman=false
+	-Dapt-support=false -Dgir=false -Dsvg-support=false \
+	-Dzstd-support=false -Ddocs=false -Dapidocs=false -Dinstall-docs=false
 
 $(eval $(meson-package))
