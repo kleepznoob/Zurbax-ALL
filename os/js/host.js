@@ -70,10 +70,6 @@
       servers: (servers) => api('mc/servers', { servers }),
       openPrism: () => api('mc/prism', {}),
     },
-    ai: {
-      status: () => api('ai/status'),
-      setKey: (key) => api('ai/key', { key }),
-    },
     security: {
       status: () => api('security/status'),
       firewall: (on) => api('security/firewall', { on: !!on }),

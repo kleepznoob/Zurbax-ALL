@@ -747,69 +747,6 @@ def care(action):
     raise ApiError("bad action")
 
 
-CLAUDE_ID = "zurbax-claude"
-
-
-_claude = {"proc": None}
-
-
-def _claude_place(sel):
-    sway(sel, "floating", "enable")
-    sway(sel, "border", "none")
-    sway(sel, "resize", "set", "width", "34", "ppt", "height", "100", "ppt")
-    sway(sel, "move", "position", "66", "ppt", "0", "ppt")
-
-
-def _claude_wait_and_place(proc):
-    for _ in range(150):  # Firefox can take a while on first start
-        if proc.poll() is not None:
-            return
-        if any(w.get("pid") == proc.pid for w in windows()):
-            try:
-                _claude_place("[pid=%d]" % proc.pid)
-            except ApiError:
-                pass
-            return
-        time.sleep(0.2)
-
-
-def claude_toggle():
-    """Right-edge panel: a real Firefox window with claude.ai docked on the right.
-    Firefox ignores --name/--class for the Wayland app_id, so the window is
-    tracked by the PID of the Firefox we started."""
-    proc = _claude["proc"]
-    if proc is not None and proc.poll() is not None:
-        proc = _claude["proc"] = None
-    w = next((x for x in windows() if proc and x.get("pid") == proc.pid), None)
-    if proc is None:
-        prof = os.path.join(HOME, ".local/share/zurbax/claude-profile")
-        os.makedirs(prof, exist_ok=True)
-        for lock in ("lock", ".parentlock"):  # stale lock from a crash or power-off
-            try:
-                os.remove(os.path.join(prof, lock))
-            except OSError:
-                pass
-        try:
-            proc = subprocess.Popen(["firefox", "--no-remote", "--new-instance", "--profile", prof, "https://claude.ai/"],
-                                    cwd=HOME, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, start_new_session=True)
-        except FileNotFoundError:
-            raise ApiError("Firefox is not installed", 500)
-        _claude["proc"] = proc
-        threading.Thread(target=_claude_wait_and_place, args=(proc,), daemon=True).start()
-    elif w is None:
-        pass  # still starting up
-    elif w["hidden"] or not w["focused"]:
-        sel = "[con_id=%d]" % w["id"]
-        if w["hidden"]:
-            sway(sel, "scratchpad", "show")
-        _claude_place(sel)
-        sway(sel, "focus")
-    else:
-        sway("[con_id=%d]" % w["id"], "move", "scratchpad")
-    return {"ok": True}
-
-
 # ------------------------------------------------------------------ store (Flathub via Flatpak)
 
 FLATHUB_API = "https://flathub.org/api/v2/"
@@ -1552,46 +1489,6 @@ def security_firewall(on):
     return security_status()
 
 
-# ------------------------------------------------------------------ AI assistant (Claude API proxy)
-# The assistant runs in the shell page with the official Anthropic SDK. Its
-# requests come here (same origin, token-checked); hostd adds the user's API
-# key, so the key never reaches the page, and forwards only the Messages API.
-AI_KEY = os.path.join(HOME, ".config", "zurbax", "anthropic.key")
-AI_UPSTREAM = "https://api.anthropic.com"
-AI_PATHS = {"/v1/messages"}
-AI_FWD_HEADERS = ("content-type", "anthropic-version", "anthropic-beta")
-
-
-def ai_key():
-    try:
-        with open(AI_KEY) as f:
-            return f.read().strip()
-    except OSError:
-        return ""
-
-
-def ai_status():
-    return {"configured": bool(ai_key())}
-
-
-def ai_set_key(key):
-    key = (key or "").strip()
-    if not key:
-        try:
-            os.remove(AI_KEY)
-        except FileNotFoundError:
-            pass
-        return ai_status()
-    if len(key) > 300 or not re.fullmatch(r"[A-Za-z0-9_\-]+", key):
-        raise ApiError("That doesn't look like an API key")
-    os.makedirs(os.path.dirname(AI_KEY), mode=0o700, exist_ok=True)
-    fd = os.open(AI_KEY + ".tmp", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w") as f:
-        f.write(key)
-    os.replace(AI_KEY + ".tmp", AI_KEY)
-    return ai_status()
-
-
 # ------------------------------------------------------------------ Zurbax Craft (Minecraft launcher)
 # Our own launcher UI. Game launch and Microsoft sign-in are done by Prism
 # Launcher (Flathub, an approved open-source launcher): we write Prism instance
@@ -1917,7 +1814,6 @@ ROUTES_GET = {
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
     "game/status": lambda q: game_status(),
     "security/status": lambda q: security_status(),
-    "ai/status": lambda q: ai_status(),
     "mc/status": lambda q: mc_status(),
     "mc/versions": lambda q: mc_versions(),
     "mc/patchnotes": lambda q: mc_patchnotes(),
@@ -1951,7 +1847,6 @@ ROUTES_POST = {
     "bridge/remove": lambda b: zbridge("remove", S(b, "name"), "--yes"),
     "bridge/config": lambda b: zbridge("config", S(b, "name"), detach=True),
     "care": lambda b: care(S(b, "action")),
-    "claude": lambda b: claude_toggle(),
     "store/list": lambda b: store_list(S(b, "kind")),
     "store/search": lambda b: store_search(S(b, "query")),
     "store/app": lambda b: store_app(S(b, "id")),
@@ -1961,7 +1856,6 @@ ROUTES_POST = {
     "game/screenshot": lambda b: game_screenshot(),
     "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),
     "security/firewall": lambda b: security_firewall(bool(b.get("on"))),
-    "ai/key": lambda b: ai_set_key(S(b, "key") or ""),
     "mc/create": lambda b: mc_create(b),
     "mc/add_mod": lambda b: mc_add_mod(S(b, "name"), S(b, "slug")),
     "mc/remove_mod": lambda b: mc_remove_mod(S(b, "name"), S(b, "file")),
@@ -2021,8 +1915,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urllib.parse.urlsplit(self.path)
-        if u.path.startswith("/anthropic/"):
-            return self.ai_proxy(u.path[len("/anthropic"):])
         if not u.path.startswith("/api/") or not self.api_ok():
             return self.send(403, {"error": "forbidden"})
         if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
@@ -2037,29 +1929,6 @@ class Handler(http.server.BaseHTTPRequestHandler):
         except ValueError:
             return self.send(400, {"error": "bad json"})
         return self.dispatch(ROUTES_POST, u.path[5:], body)
-
-    def ai_proxy(self, path):
-        if not self.api_ok() or path not in AI_PATHS:
-            return self.send(403, {"error": "forbidden"})
-        key = ai_key()
-        if not key:
-            return self.send(401, {"type": "error", "error": {"type": "authentication_error",
-                                    "message": "Add your Anthropic API key in Settings > AI assistant"}})
-        n = int(self.headers.get("Content-Length") or 0)
-        if n > 16 * 1024 * 1024:
-            return self.send(413, {"error": "too big"})
-        body = self.rfile.read(n)
-        headers = {h: self.headers[h] for h in AI_FWD_HEADERS if self.headers.get(h)}
-        headers["x-api-key"] = key
-        req = urllib.request.Request(AI_UPSTREAM + path, data=body, headers=headers, method="POST")
-        try:
-            with urllib.request.urlopen(req, timeout=600) as r:
-                data, code, ctype = r.read(), r.status, r.headers.get("Content-Type", "application/json")
-        except urllib.error.HTTPError as e:
-            data, code, ctype = e.read(), e.code, e.headers.get("Content-Type", "application/json")
-        except (OSError, urllib.error.URLError) as e:
-            return self.send(502, {"type": "error", "error": {"type": "api_error", "message": "Can't reach the Claude API: %s" % e}})
-        return self.send(code, data, ctype)
 
     def dispatch(self, routes, name, arg):
         fn = routes.get(name)
@@ -2168,7 +2037,7 @@ def control_fifo():
     except OSError:
         pass
     os.mkfifo(path, 0o600)
-    allowed = {"launcher", "qs", "notifs", "lock", "power", "cycle", "files", "settings", "claude", "game"}
+    allowed = {"launcher", "qs", "notifs", "lock", "power", "cycle", "files", "settings", "game"}
     while True:
         with open(path) as f:
             for line in f:

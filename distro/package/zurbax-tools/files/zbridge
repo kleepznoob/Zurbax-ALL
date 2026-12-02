@@ -133,6 +133,10 @@ app_json() { local id; id=$(slug "$1"); [ -f "$APPS/$id.json" ] && echo "$APPS/$
 
 cmd_run() {
 	[ $# -ge 1 ] || die "usage: zbridge run <NAME|file.exe>"
+	# No Wine in this image: hand Windows programs to Bottles (Flathub), which brings its own.
+	if ! command -v wine >/dev/null 2>&1 && [ -f "$1" ] && flatpak info com.usebottles.bottles >/dev/null 2>&1; then
+		exec flatpak run --file-forwarding com.usebottles.bottles @@ "$1" @@
+	fi
 	need_wine
 	local target="$1"; shift
 	local j; j=$(app_json "$target" || true)

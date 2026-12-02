@@ -1,0 +1,27 @@
+#!/bin/sh
+# zurbax-flatpak-gpu: give Flatpak apps (Steam, Heroic, Lutris...) the NVIDIA
+# driver's graphics libraries. Flatpak apps carry their own copy of the
+# graphics stack, so with NVIDIA's driver they need the add-on that matches
+# the exact driver version; it can't be put in the image ahead of time.
+# Started in the background by the boot script; waits for the internet and
+# does nothing when the add-on is already there or the GPU isn't NVIDIA.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+[ "$(cat /run/zurbax/gpu-driver 2>/dev/null)" = nvidia ] || exit 0
+ver=$(cat /sys/module/nvidia/version 2>/dev/null) || exit 0
+command -v flatpak >/dev/null 2>&1 || exit 0
+v=$(echo "$ver" | tr . -)
+refs="org.freedesktop.Platform.GL.nvidia-$v org.freedesktop.Platform.GL32.nvidia-$v"
+missing=""
+for r in $refs; do flatpak info --system "$r" >/dev/null 2>&1 || missing="$missing $r"; done
+[ -n "$missing" ] || exit 0
+# wait up to 30 minutes for a connection
+i=0
+until wget -q --spider https://dl.flathub.org/ 2>/dev/null; do
+	i=$((i + 1)); [ $i -gt 180 ] && exit 0
+	sleep 10
+done
+for r in $missing; do
+	flatpak install --system -y --noninteractive flathub "$r" >/dev/null 2>&1 \
+		|| logger -t zurbax "flatpak: no $r on Flathub yet"
+done
+exit 0

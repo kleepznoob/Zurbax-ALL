@@ -646,7 +646,7 @@
   const bumps = {
     'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
     'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
-    'bump-right': { label: Z.icon('sparkle', 16) + '<span>AI</span>', open: () => toggleSide() },
+    'bump-right': { label: Z.icon('game', 18) + '<span>Games</span>', open: () => showOverlay('game') },
     'bump-chat': { label: Z.icon('chat', 22), open: () => Z.chat.open() },
   };
   const bumpTimers = {};
@@ -663,18 +663,6 @@
     b.addEventListener('pointerleave', () => hideBump(id));
     b.addEventListener('click', () => { hideBump(id, true); bumps[id].open(); });
   });
-
-  /* ============================================================ AI side panel */
-  // Right edge: the Zurbax AI assistant (an HTML panel, on the real OS too).
-  function toggleSide() {
-    const side = $('#side');
-    const open = !side.classList.contains('open');
-    if (open && !side.firstChild && Z.assistant) Z.assistant.build(side);
-    side.classList.toggle('open', open);
-    side.setAttribute('aria-hidden', String(!open));
-    if (Z.host.real) Z.host.overlay(open);
-  }
-  Z.toggleSide = toggleSide;
 
   /* ============================================================ native windows (real OS) */
   async function pollWindows() {
@@ -701,7 +689,6 @@
           else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs' || ev.cmd === 'game') showOverlay(ev.cmd);
           else if (ev.cmd === 'power') showPower();
           else if (ev.cmd === 'files' || ev.cmd === 'settings') Z.wm.open(ev.cmd);
-          else if (ev.cmd === 'claude') toggleSide();
         }
       } catch (e) { await new Promise((res) => setTimeout(res, 2000)); }
     }

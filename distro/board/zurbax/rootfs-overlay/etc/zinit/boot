@@ -24,6 +24,8 @@ done
 if [ $nv_new = 1 ] && modprobe nvidia_drm 2>/dev/null; then
 	modprobe nvidia_uvm 2>/dev/null
 	echo nvidia >/run/zurbax/gpu-driver
+	# Flatpak games need NVIDIA's matching graphics add-on: fetch it once online
+	[ -x /usr/libexec/zurbax/zurbax-flatpak-gpu ] && (setsid /usr/libexec/zurbax/zurbax-flatpak-gpu </dev/null >/dev/null 2>&1 &)
 elif [ $nv_new = 1 ] || [ $nv_old = 1 ]; then
 	modprobe nouveau 2>/dev/null && echo nouveau >/run/zurbax/gpu-driver
 fi

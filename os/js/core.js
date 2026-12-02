@@ -357,7 +357,10 @@
     const s = size || 48;
     const hue = app.hue != null ? app.hue : 220;
     const span = Z.el('span', { class: 'app-icon', style: { width: s + 'px', height: s + 'px', '--ah': hue } });
-    if (app.img) span.appendChild(Z.el('img', { src: app.img, alt: '', draggable: 'false' }));
+    if (app.img) {
+      span.appendChild(Z.el('img', { src: app.img, alt: '', draggable: 'false',
+        onerror: () => { span.innerHTML = Z.icon(app.icon || 'window', Math.round(s * 0.5)); } }));
+    }
     else span.innerHTML = Z.icon(app.icon || 'window', Math.round(s * 0.5));
     return span;
   };

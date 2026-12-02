@@ -68,11 +68,11 @@
     panel.append(
       el('header', { class: 'gm-head' }, [
         el('span', { class: 'gm-logo', html: Z.icon('game', 22) }),
-        el('div', {}, [el('b', { text: 'Game menu' }), el('small', { text: 'Super + G to open or close' })]),
+        el('div', {}, [el('b', { text: 'Game menu' }), el('small', { text: 'Super + G or the right edge of the screen' })]),
         el('div', { class: 'ch-fill' }),
         el('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close', html: Z.icon('close', 20), onclick: () => Z.shell.hideOverlay() }),
       ]),
-      el('div', { class: 'gm-grid' }, [
+      el('div', { class: 'gm-scroll' }, [el('div', { class: 'gm-grid' }, [
         card('play', 'Capture', [el('div', { class: 'gm-row' }, [shotBtn, recBtn]), el('button', { class: 'btn text', html: Z.icon('folder', 18) + 'Open captures', onclick: () => { Z.shell.hideOverlay(); Z.fs.home().then((h) => Z.wm.open('files', { path: h + '/Videos/Zurbax Captures' })); } })], 'cap'),
         card('pulse', 'Performance', [perf, toggle('Performance mode', 'Full CPU and GPU clocks (uses more power)', st.performance, async (on) => { st = await G().set('performance', on); })]),
         card('sparkle', 'Overlays', [
@@ -94,11 +94,11 @@
         })()]),
         card('apps', 'Your games', [
           games.length
-            ? el('div', { class: 'gm-games' }, games.map((a) => el('button', { class: 'gm-game', onclick: () => { Z.shell.hideOverlay(); Z.host.launch(a.id).catch((e) => Z.notify({ title: 'Couldn’t start ' + a.name, body: e.message })); } }, [a.icon ? el('img', { src: a.icon, alt: '' }) : el('span', { html: Z.icon('game', 26) }), el('small', { text: a.name })])))
+            ? el('div', { class: 'gm-games' }, games.map((a) => el('button', { class: 'gm-game', onclick: () => { Z.shell.hideOverlay(); Z.host.launch(a.id).catch((e) => Z.notify({ title: 'Couldn’t start ' + a.name, body: e.message })); } }, [Z.appIcon({ img: a.icon, icon: 'game', hue: 45 }, 48), el('small', { text: a.name })])))
             : el('p', { class: 'muted', text: 'No games yet.' }),
           el('button', { class: 'btn tonal', html: Z.icon('store', 18) + 'Get games (Steam, Lutris…)', onclick: () => { Z.shell.hideOverlay(); Z.wm.open('store'); } }),
         ]),
-      ]),
+      ])]),
     );
 
     // live meters while open

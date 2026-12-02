@@ -1,4 +1,4 @@
-/* Zurbax OS - Bridge: check Windows apps (running them needs Wine, not included in this version).
+/* Zurbax OS - Bridge: check Windows apps; without Wine in the image, zbridge hands them to Bottles.
  * Real OS: talks to `zbridge` (Wine with one bottle per app) through hostd.
  * Preview: inspects .exe/.msi files locally (PE header analysis) and
  * explains how they will run on the installed system.
@@ -70,7 +70,7 @@
     launch(win, args) {
       const pad = el('div', { class: 'app-pad' });
       win.body.appendChild(pad);
-      pad.appendChild(el('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: '1.55' }, text: 'Bridge checks a Windows program and tells you what it is and whether it could run. Running Windows programs needs Wine, which is not included in this version of Zurbax OS.' }));
+      pad.appendChild(el('p', { class: 'muted', style: { margin: '0 0 16px', lineHeight: '1.55' }, text: 'Bridge checks a Windows program and tells you whether it can run. “Just run it” opens it in Bottles, which runs Windows programs. For Windows games, use Steam (Proton) or Heroic (Epic Games, GOG).' }));
       const fileIn = el('input', { type: 'file', accept: '.exe,.msi,.dll', style: { display: 'none' } });
       const drop = el('div', { class: 'drop' }, [
         el('span', { class: 'app-icon', style: { width: '64px', height: '64px', '--ah': 200 }, html: Z.icon('upload', 30) }),

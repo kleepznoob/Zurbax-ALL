@@ -21,6 +21,10 @@ com.heroicgameslauncher.hgl
 net.lutris.Lutris
 org.libretro.RetroArch
 org.prismlauncher.PrismLauncher
+# Windows programs and games: Bottles runs any .exe (with its own Wine);
+# ProtonUp-Qt adds newer Proton / Wine-GE versions to Steam, Heroic and Lutris.
+com.usebottles.bottles
+net.davidotek.pupgui2
 
 # Developer
 # VS Code itself downloads Microsoft files at install time (not possible during the

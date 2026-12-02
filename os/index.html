@@ -47,13 +47,10 @@
   <div class="hot hot-corner" data-bump="bump-corner"></div>
   <button class="bump bump-corner" id="bump-corner" aria-label="Open apps"><span class="bump-in"></span></button>
   <div class="hot hot-right" data-bump="bump-right"></div>
-  <button class="bump bump-right" id="bump-right" aria-label="Open Zurbax AI"><span class="bump-in"></span></button>
+  <button class="bump bump-right" id="bump-right" aria-label="Open the game menu"><span class="bump-in"></span></button>
   <div class="hot hot-chat" data-bump="bump-chat"></div>
   <button class="bump bump-chat" id="bump-chat" aria-label="Open Zurbax Chat"><span class="bump-in"></span></button>
   <div class="chat-pip" id="chat-pip" aria-hidden="true"></div>
-
-  <!-- Zurbax AI side panel -->
-  <aside id="side" aria-hidden="true"></aside>
 
   <!-- Launcher sheet -->
   <section id="launcher" class="sheet" aria-hidden="true">
@@ -70,7 +67,7 @@
   <!-- Zurbax Chat (attached to the top-right corner) -->
   <section id="chat" aria-hidden="true" aria-label="Zurbax Chat"></section>
   <!-- Game menu (Super+G) -->
-  <section id="game" class="cc gm" aria-hidden="true" aria-label="Game menu"></section>
+  <section id="game" class="gm" aria-hidden="true" aria-label="Game menu"></section>
 
   <!-- Quick settings shade -->
   <section id="qs" class="cc" aria-hidden="true"></section>
@@ -95,7 +92,6 @@
   <script src="js/core.js"></script>
   <script src="js/host.js"></script>
   <script src="vendor/supabase-2.49.4.js"></script>
-  <script src="vendor/anthropic-sdk-1.16.0.js"></script>
   <script src="js/account.js"></script>
   <script src="js/vfs.js"></script>
   <script src="js/wm.js"></script>
@@ -116,7 +112,6 @@
   <script src="js/apps/store.js"></script>
   <script src="js/apps/chat.js"></script>
   <script src="js/apps/game.js"></script>
-  <script src="js/apps/assistant.js"></script>
   <script src="js/apps/craft.js"></script>
   <script src="js/apps/welcome.js"></script>
   <script src="js/boot.js"></script>
