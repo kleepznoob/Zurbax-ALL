@@ -69,6 +69,8 @@
         side.innerHTML = '';
         side.appendChild(el('div', { class: 'fx-sh', text: 'Places' }));
         places.forEach(([n, p, i]) => side.appendChild(placeBtn(n, p, i)));
+        side.appendChild(drivesBox);
+        drawDrives();
         side.appendChild(el('div', { class: 'fx-sh', text: 'Other' }));
         side.appendChild(placeBtn('Trash', TRASH, 'trash'));
         side.appendChild(placeBtn('Computer', '/', 'storage'));
@@ -79,6 +81,39 @@
           else if (Z.fs.usage) usage.append(el('small', { text: 'Preview storage · ' + Z.fmtBytes(Z.fs.usage()) }));
         }).catch(() => {});
       }
+      // USB sticks, SD cards and discs (mounted under /run/media/<user>/)
+      const drivesBox = el('div', { class: 'fx-drives' });
+      let drives = [];
+      async function drawDrives() {
+        if (!Z.host.real || !Z.host.drives) return;
+        try { drives = (await Z.host.drives()).drives || []; } catch (e) { drives = []; }
+        drivesBox.innerHTML = '';
+        if (!drives.length) return;
+        drivesBox.appendChild(el('div', { class: 'fx-sh', text: 'Drives' }));
+        drives.forEach((d) => {
+          const name = d.name + (d.size ? ' · ' + Z.fmtBytes(d.size) : '');
+          const row = el('div', { class: 'fx-drive' });
+          const b = el('button', { 'data-p': d.mount || '', title: d.mount ? (Z.fmtBytes(d.free || 0) + ' free') : 'Click to open', html: Z.icon('storage', 20) + '<span>' + Z.esc(name) + '</span>',
+            onclick: async () => {
+              if (d.mount) return go(d.mount);
+              try { const r = await Z.host.drive('mount', d.path); await drawDrives(); if (r.mount) go(r.mount); } catch (er) { toast('Couldn’t open ' + d.name, er); }
+            } });
+          if (d.mount) dropTarget(b, () => d.mount);
+          row.appendChild(b);
+          if (d.mount || !d.optical) row.appendChild(el('button', { class: 'fx-eject', title: 'Eject ' + d.name, 'aria-label': 'Eject ' + d.name, html: Z.icon('upload', 18), onclick: () => eject(d) }));
+          drivesBox.appendChild(row);
+        });
+        drivesBox.querySelectorAll('button[data-p]').forEach((b) => b.classList.toggle('on', !!b.dataset.p && b.dataset.p === cwd));
+      }
+      async function eject(d) {
+        if (d.mount && (cwd === d.mount || cwd.startsWith(d.mount + '/'))) await go(home);
+        try {
+          await Z.host.drive('eject', d.path);
+          Z.notify({ title: 'You can now remove ' + d.name, icon: 'storage', appId: 'files' });
+        } catch (er) { toast('Couldn’t eject ' + d.name, er); }
+        drawDrives();
+      }
+      const onDrive = (p) => /^\/run\/media\//.test(p);
       function placeBtn(n, p, i) {
         const b = el('button', { 'data-p': p, html: Z.icon(i, 20) + '<span>' + Z.esc(n) + '</span>', onclick: () => go(p) });
         dropTarget(b, () => p);
@@ -241,14 +276,44 @@
       const selected = () => shown.filter((e) => sel.has(e.path));
 
       // ------------------------------------------------------------ actions
-      function openEntry(e) {
+      // Built-in apps that can open files, as "Open with" choices (saved as zurbax-<app>).
+      const BUILTIN = [{ re: IMG_EXT, app: 'photos' }, { re: TEXT_EXT, app: 'notes' }];
+      async function openEntry(e, choose) {
         if (e.dir) return go(e.path);
         if (cwd === TRASH) return Z.notify({ title: 'Restore it first', body: 'Items in the Trash can’t be opened.', icon: 'trash' });
-        if (WIN_EXT.test(e.name)) return Z.wm.open('bridge', { path: e.path });
-        if (IMG_EXT.test(e.name) && Z.apps.photos) return Z.wm.open('photos');
-        if (TEXT_EXT.test(e.name) || Z.fs.virtual) return Z.wm.open('notes', { path: e.path });
-        Z.fs.open(e.path).catch((err) => Z.notify({ title: 'No app to open ' + e.name, body: err.message }));
+        if (WIN_EXT.test(e.name) && !choose) return Z.wm.open('bridge', { path: e.path });
+        if (Z.fs.virtual) return Z.wm.open('notes', { path: e.path });
+        const own = BUILTIN.filter((b) => b.re.test(e.name) && Z.apps[b.app]).map((b) => ({ id: 'zurbax-' + b.app, name: Z.apps[b.app].name, app: b.app }));
+        let h = { mime: null, apps: [], default: null };
+        try { h = await Z.fs.handlers(e.path); } catch (er) { /* fall back to the built-in apps */ }
+        const all = own.concat(h.apps);
+        const run = (a) => a.app ? Z.wm.open(a.app, { path: e.path })
+          : Z.fs.open(e.path, a.id).catch((er) => Z.notify({ title: 'Couldn’t open ' + e.name, body: er.message, icon: 'info' }));
+        if (!choose) {
+          const d = all.find((a) => a.id === h.default);
+          if (d) return run(d);
+          if (CAN_EXTRACT.test(e.name)) return extract([e]);
+          if (all.length) return run(all[0]);
+        }
+        if (!all.length) return Z.notify({ title: 'No app can open ' + e.name, body: 'You can find apps for it in the Store.', icon: 'info', appId: 'files' });
+        const r = await Z.chooseApp('Open “' + e.name + '” with', all, h.default);
+        if (!r) return;
+        if (r.always && h.mime) { try { await Z.fs.setDefault(h.mime, r.app.id); } catch (er) { toast('Couldn’t save the default app', er); } }
+        run(r.app);
       }
+      async function extract(items) {
+        for (const e of items) {
+          toast('Extracting ' + e.name + '…');
+          try { const r = await Z.fs.extract(e.path); await go(cwd, true); const n = r.path.split('/').pop(); sel = new Set([r.path]); paintSel(); toast('Extracted to “' + n + '”'); }
+          catch (er) { toast('Couldn’t extract ' + e.name, er); }
+        }
+      }
+      async function compress(items) {
+        if (!items.length) return;
+        try { const r = await Z.fs.compress(items.map((x) => x.path), items.length === 1 ? items[0].name.replace(/\.[^./]*$/, '') || items[0].name : ''); await go(cwd, true); sel = new Set([r.path]); paintSel(); }
+        catch (er) { toast('Couldn’t make the ZIP', er); }
+      }
+      const CAN_EXTRACT = /\.(zip|tar|tgz|txz|tzst|gz|xz|zst)$/i;
       async function uniqueName(dir, name) {
         const names = new Set((await Z.fs.list(dir)).map((x) => x.name));
         if (!names.has(name)) return name;
@@ -290,8 +355,10 @@
       }
       async function del(permanent) {
         const items = selected(); if (!items.length) return;
-        const perm = permanent || cwd === TRASH || cwd.startsWith(TRASH + '/');
-        if (perm && !confirm('Delete ' + (items.length === 1 ? '“' + items[0].name + '”' : items.length + ' items') + ' forever? This can’t be undone.')) return;
+        const drive = onDrive(cwd);
+        const perm = permanent || drive || cwd === TRASH || cwd.startsWith(TRASH + '/');
+        const what = items.length === 1 ? '“' + items[0].name + '”' : items.length + ' items';
+        if (perm && !(await Z.confirmDialog('Delete ' + what + ' forever?', drive ? 'Files on a drive don’t go to the Trash. This can’t be undone.' : 'This can’t be undone.', 'Delete'))) return;
         let ok = 0;
         for (const e of items) { try { await Z.fs.remove(e.path, perm); ok++; } catch (er) { toast('Couldn’t delete ' + e.name, er); } }
         sel = new Set(); await go(cwd, true);
@@ -304,7 +371,7 @@
         Z.notify({ title: 'Restored ' + items.length + (items.length === 1 ? ' item' : ' items'), icon: 'restart', appId: 'files' });
       }
       async function emptyTrash() {
-        if (!confirm('Permanently delete everything in the Trash?')) return;
+        if (!(await Z.confirmDialog('Empty the Trash?', 'Everything in the Trash will be deleted forever.', 'Empty Trash'))) return;
         try { await Z.fs.emptyTrash(); } catch (er) { toast('Couldn’t empty the Trash', er); }
         go(cwd, true);
       }
@@ -367,16 +434,19 @@
         if (cwd === TRASH) {
           items.push({ icon: 'restart', label: 'Restore', fn: restoreSel }, { icon: 'trash', label: 'Delete forever', fn: () => del(true) });
         } else {
-          if (!many) items.push({ icon: 'forward', label: e.dir ? 'Open' : 'Open', fn: () => openEntry(e) });
+          if (!many) items.push({ icon: 'forward', label: 'Open', fn: () => openEntry(e) });
+          if (!many && !e.dir && Z.host.real) items.push({ icon: 'apps', label: 'Open with…', fn: () => openEntry(e, true) });
           if (!many && e.dir) items.push({ icon: 'window', label: 'Open in new window', fn: () => Z.wm.open('files', { path: e.path }) });
           if (!many && WIN_EXT.test(e.name)) items.push({ icon: 'windowsApp', label: 'Check with Bridge', fn: () => Z.wm.open('bridge', { path: e.path }) });
+          if (Z.host.real && selected().some((x) => !x.dir && CAN_EXTRACT.test(x.name))) items.push({ icon: 'download', label: 'Extract here', fn: () => extract(selected().filter((x) => !x.dir && CAN_EXTRACT.test(x.name))) });
+          if (Z.host.real) items.push({ icon: 'storage', label: 'Compress to ZIP', fn: () => compress(selected()) });
           if (!many && IMG_EXT.test(e.name) && Z.setWallpaperFromUrl && Z.host.mediaUrl(e.path)) items.push({ icon: 'image', label: 'Set as wallpaper', fn: () => Z.setWallpaperFromUrl(Z.host.mediaUrl(e.path)) });
           items.push('-', { icon: 'copy', label: 'Copy', fn: () => copySel(false) }, { icon: 'edit', label: 'Cut', fn: () => copySel(true) });
           if (!many && e.dir && clip.items.length) items.push({ icon: 'download', label: 'Paste into folder', fn: () => paste(e.path) });
           if (!many) items.push({ icon: 'edit', label: 'Rename', fn: () => rename(e) });
           items.push({ icon: 'copy', label: 'Duplicate', fn: async () => { for (const x of selected()) { try { await Z.fs.copy(x.path, join(cwd, await uniqueName(cwd, x.name))); } catch (er) { toast('Couldn’t duplicate', er); } } go(cwd, true); } });
           if (!many && !e.dir) items.push({ icon: 'copy', label: 'Copy path', fn: () => { try { navigator.clipboard.writeText(e.path); } catch (er) { /* */ } } });
-          items.push('-', { icon: 'trash', label: 'Move to Trash', fn: () => del(false) });
+          items.push('-', onDrive(cwd) ? { icon: 'trash', label: 'Delete', fn: () => del(true) } : { icon: 'trash', label: 'Move to Trash', fn: () => del(false) });
         }
         Z.showMenu(ev.clientX, ev.clientY, items);
       }
@@ -447,6 +517,12 @@
       function toast(title, e) { Z.notify({ title, body: e ? e.message : '', icon: 'folder', appId: 'files' }); }
       const off = Z.on('fs:change', () => go(cwd, true, true));
       win.onClose(off);
+      const offD = Z.on('drives:change', async () => {
+        await drawDrives();
+        // the drive we were looking at was pulled out
+        if (onDrive(cwd) && !drives.some((d) => d.mount && (cwd === d.mount || cwd.startsWith(d.mount + '/')))) go(home);
+      });
+      win.onClose(offD);
       drawSide();
       await go(cwd, true);
       list.focus();

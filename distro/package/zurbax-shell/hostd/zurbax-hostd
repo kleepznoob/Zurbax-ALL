@@ -107,6 +107,36 @@ def in_home(path, must_exist=True):
     return p
 
 
+import pwd as _pwd
+MEDIA_ROOT = "/run/media/" + _pwd.getpwuid(os.getuid()).pw_name
+
+
+def on_drive(p):
+    """True if the (resolved) path is on a drive mounted under /run/media/<user>/."""
+    if not p.startswith(MEDIA_ROOT + os.sep):
+        return False
+    top = os.path.join(MEDIA_ROOT, p[len(MEDIA_ROOT) + 1:].split(os.sep)[0])
+    return os.path.ismount(top)
+
+
+def writable(path, must_exist=True):
+    """Like in_home, but also allows the user's mounted drives (USB sticks)."""
+    if not isinstance(path, str) or not path or "\0" in path:
+        raise ApiError("bad path")
+    p = os.path.realpath(os.path.join(HOME, os.path.expanduser(path)))
+    if not (p == HOME or p.startswith(HOME + os.sep) or on_drive(p)):
+        raise ApiError("Only files in your home folder or on your drives can be changed", 403)
+    if must_exist and not os.path.lexists(p):
+        raise ApiError("No such file: " + p, 404)
+    return p
+
+
+def not_root(p):
+    """Refuse to remove/rename a home folder itself or a drive's top folder."""
+    if p == HOME or os.path.ismount(p) or os.path.dirname(p) == MEDIA_ROOT:
+        raise ApiError("Refusing to change that folder", 403)
+
+
 def any_path(path):
     if not isinstance(path, str) or not path or "\0" in path:
         raise ApiError("bad path")
@@ -599,7 +629,7 @@ def fs_read(path):
 def fs_write(path, text):
     if not isinstance(text, str):
         raise ApiError("bad text")
-    p = in_home(path, must_exist=False)
+    p = writable(path, must_exist=False)
     if not os.path.isdir(os.path.dirname(p)):
         raise ApiError("Folder does not exist")
     tmp = p + ".zurbax-tmp"
@@ -613,8 +643,13 @@ TRASH = os.path.join(HOME, ".local/share/Trash")
 
 
 def fs_remove(path, permanent=False):
-    """Move to the freedesktop Trash (with .trashinfo so it can be restored)."""
-    p = in_home(path)
+    """Move to the freedesktop Trash (with .trashinfo so it can be restored).
+    Files on a drive are deleted for good (the caller asks the user first)."""
+    p = writable(path)
+    if on_drive(p):
+        not_root(p)
+        if not permanent:
+            raise ApiError("Files on a drive can't go to the Trash", 409)
     if p == HOME or p == TRASH or p.startswith(TRASH + os.sep) and not permanent:
         if p.startswith(TRASH + os.sep):
             permanent = True
@@ -684,49 +719,484 @@ def fs_empty_trash():
     return {"ok": True}
 
 
+def copy_any(a, b):
+    """Copy a file or folder. Unlike shutil.copytree it doesn't fail when the
+    target (a FAT/exFAT USB stick) can't store Linux permissions or links."""
+    if os.path.islink(a):
+        try:
+            os.symlink(os.readlink(a), b)
+        except OSError:
+            if os.path.exists(a):   # the drive has no links: copy what it points to
+                copy_any(os.path.realpath(a), b)
+        return
+    if os.path.isdir(a):
+        os.mkdir(b)
+        for n in os.listdir(a):
+            copy_any(os.path.join(a, n), os.path.join(b, n))
+    else:
+        shutil.copyfile(a, b)
+    try:
+        shutil.copystat(a, b)
+    except OSError:
+        pass
+
+
 def fs_copy(path, to):
     a = any_path(path)
-    b = in_home(to, must_exist=False)
+    b = writable(to, must_exist=False)
     if not os.path.lexists(a):
         raise ApiError("No such file", 404)
     if os.path.lexists(b):
         raise ApiError("Already exists: " + os.path.basename(b))
     if os.path.isdir(a) and (b + os.sep).startswith(a.rstrip(os.sep) + os.sep):
         raise ApiError("Can't copy a folder into itself")
-    if os.path.isdir(a) and not os.path.islink(a):
-        shutil.copytree(a, b, symlinks=True)
-    else:
-        shutil.copy2(a, b, follow_symlinks=False)
+    copy_any(a, b)
     return {"ok": True}
 
 
 def fs_rename(path, to):
-    a = in_home(path)
-    b = in_home(to, must_exist=False)
+    a = writable(path)
+    b = writable(to, must_exist=False)
+    not_root(a)
     if os.path.isdir(a) and (b + os.sep).startswith(a.rstrip(os.sep) + os.sep):
         raise ApiError("Can't move a folder into itself")
     if os.path.lexists(b):
         raise ApiError("Already exists: " + os.path.basename(b))
-    os.rename(a, b)
+    try:
+        os.rename(a, b)
+    except OSError as e:
+        if e.errno != errno.EXDEV:
+            raise
+        # moving between your home folder and a drive: copy, then remove
+        copy_any(a, b)
+        if os.path.isdir(a) and not os.path.islink(a):
+            shutil.rmtree(a)
+        else:
+            os.unlink(a)
     return {"ok": True}
 
 
 def fs_mkdir(path):
-    p = in_home(path, must_exist=False)
+    p = writable(path, must_exist=False)
     os.mkdir(p)
     return {"ok": True}
 
 
-def fs_open(path):
+import mimetypes
+
+MIME_EXTRA = {".kra": "application/x-krita", ".blend": "application/x-blender", ".ora": "image/openraster",
+              ".mkv": "video/x-matroska", ".flac": "audio/flac", ".opus": "audio/ogg", ".m4a": "audio/mp4",
+              ".heic": "image/heif", ".heif": "image/heif", ".jxl": "image/jxl", ".webp": "image/webp",
+              ".odt": "application/vnd.oasis.opendocument.text", ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+              ".odp": "application/vnd.oasis.opendocument.presentation", ".odg": "application/vnd.oasis.opendocument.graphics",
+              ".md": "text/markdown", ".log": "text/plain", ".conf": "text/plain", ".ini": "text/plain",
+              ".py": "text/x-python", ".sh": "application/x-shellscript", ".svg": "image/svg+xml",
+              ".7z": "application/x-7z-compressed", ".rar": "application/vnd.rar", ".iso": "application/x-cd-image",
+              ".exe": "application/x-ms-dos-executable", ".msi": "application/x-msi", ".epub": "application/epub+zip"}
+# The same type goes by several names in .desktop files.
+MIME_ALIASES = {"audio/x-flac": "audio/flac", "application/x-flac": "audio/flac", "audio/mp3": "audio/mpeg",
+                "audio/x-mp3": "audio/mpeg", "audio/x-wav": "audio/wav", "audio/vnd.wave": "audio/wav",
+                "application/x-pdf": "application/pdf", "image/x-png": "image/png", "image/jpg": "image/jpeg",
+                "image/pjpeg": "image/jpeg", "video/mkv": "video/x-matroska", "application/x-zip-compressed": "application/zip",
+                "application/x-zip": "application/zip", "application/x-rar": "application/vnd.rar",
+                "application/x-rar-compressed": "application/vnd.rar", "audio/x-m4a": "audio/mp4",
+                "application/x-cd-image": "application/x-iso9660-image"}
+# Firefox opens more than its .desktop file says.
+EXTRA_TYPES = {"firefox": {"application/pdf", "text/html", "application/xhtml+xml", "image/png", "image/jpeg", "image/gif",
+                           "image/webp", "image/svg+xml", "image/bmp", "video/mp4", "video/webm", "audio/mpeg", "audio/ogg",
+                           "audio/wav", "audio/flac", "text/plain"}}
+# Which app wins when nothing was chosen: viewers and players before editors.
+APP_RANK = {"org.videolan.VLC": 0, "firefox": 1, "org.libreoffice.LibreOffice": 2}
+USER_MIMEAPPS = os.path.join(HOME, ".config/mimeapps.list")
+SYS_MIMEAPPS = ["/etc/xdg/mimeapps.list", "/usr/share/applications/mimeapps.list"]
+
+
+def norm_mime(m):
+    m = (m or "").strip().lower()
+    return MIME_ALIASES.get(m, m)
+
+
+def mime_of(p):
+    ext = os.path.splitext(p)[1].lower()
+    m = MIME_EXTRA.get(ext) or mimetypes.guess_type("x" + ext, strict=False)[0]
+    if not m:
+        try:
+            with open(p, "rb") as f:
+                head = f.read(4096)
+            m = "application/octet-stream" if b"\0" in head else "text/plain"
+        except OSError:
+            m = "application/octet-stream"
+    return norm_mime(m)
+
+
+def mime_handlers(mime):
+    """Native apps whose .desktop file says they open this type, best first."""
+    mime = norm_mime(mime)
+    group = mime.split("/")[0] + "/*"
+    found = {}
+    for d in APP_DIRS:
+        if not os.path.isdir(d):
+            continue
+        for fn in sorted(os.listdir(d)):
+            if not fn.endswith(".desktop"):
+                continue
+            aid = fn[:-8]
+            e = parse_desktop(os.path.join(d, fn))
+            if not e or e.get("Type") != "Application" or e.get("Hidden") == "true" or not e.get("Exec"):
+                found.pop(aid, None)
+                continue
+            if aid in HIDDEN_APPS and aid != "firefox":
+                continue
+            ex = e["Exec"]
+            if not re.search(r"%[fFuU]", ex) or re.search(r"\w+://%[fFuU]", ex):
+                continue   # can't take a file (or wants a disc URL)
+            types = {norm_mime(t) for t in e.get("MimeType", "").split(";") if t.strip()} | EXTRA_TYPES.get(aid, set())
+            exact = mime in types
+            if not exact and group not in types and not (mime.startswith("text/") and "text/plain" in types):
+                found.pop(aid, None)
+                continue
+            icon = find_icon(e.get("Icon"))
+            found[aid] = {"id": aid, "name": e.get("Name", aid), "exec": ex, "terminal": e.get("Terminal") == "true",
+                          "hidden": e.get("NoDisplay") == "true", "exact": exact,
+                          "icon": "/icon?path=" + urllib.parse.quote(icon) if icon else None}
+    # one entry per app (Krita ships a hidden .desktop per format); prefer the visible one
+    byname = {}
+    for a in found.values():
+        cur = byname.get(a["name"])
+        if not cur or (cur["hidden"] and not a["hidden"]):
+            byname[a["name"]] = a
+    apps = list(byname.values())
+    rank = lambda a: next((v for k, v in APP_RANK.items() if a["id"] == k or a["id"].startswith(k + ".")), 5)
+    apps.sort(key=lambda a: (not a["exact"], rank(a), a["name"].lower()))
+    return apps
+
+
+def read_mimeapps(path):
+    out, sect = {}, None
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                line = line.strip()
+                if line.startswith("["):
+                    sect = line
+                elif sect == "[Default Applications]" and "=" in line:
+                    k, _, v = line.partition("=")
+                    ids = [x.strip()[:-8] if x.strip().endswith(".desktop") else x.strip() for x in v.split(";") if x.strip()]
+                    out.setdefault(norm_mime(k), ids)
+    except OSError:
+        pass
+    return out
+
+
+def default_for(mime):
+    for path in [USER_MIMEAPPS] + SYS_MIMEAPPS:
+        ids = read_mimeapps(path).get(norm_mime(mime))
+        if ids:
+            return ids[0]
+    return None
+
+
+def fs_handlers(path):
     p = any_path(path)
-    low = p.lower()
-    if low.endswith((".exe", ".msi", ".bat")):
-        spawn(["zbridge", "run", p])
-    elif low.endswith((".html", ".htm", ".pdf", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".mp4", ".webm", ".mp3", ".ogg")):
-        spawn(["firefox", "file://" + urllib.parse.quote(p)])
+    if os.path.isdir(p):
+        raise ApiError("Is a folder")
+    mime = mime_of(p)
+    apps = [{k: a[k] for k in ("id", "name", "icon")} for a in mime_handlers(mime)]
+    return {"mime": mime, "apps": apps, "default": default_for(mime)}
+
+
+def fs_set_default(mime, app_id):
+    """Remember the app for a file type in ~/.config/mimeapps.list. Shell apps are stored
+    as zurbax-<app>, which other programs simply ignore."""
+    mime = norm_mime(mime)
+    if not re.fullmatch(r"[a-z0-9.+-]+/[a-z0-9.+*-]+", mime):
+        raise ApiError("bad type")
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", app_id or ""):
+        raise ApiError("bad app")
+    lines = []
+    try:
+        with open(USER_MIMEAPPS, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        pass
+    entry = "%s=%s.desktop;" % (mime, app_id)
+    hdrs = [i for i, l in enumerate(lines) if l.strip().startswith("[")]
+    start = next((i for i in hdrs if lines[i].strip() == "[Default Applications]"), None)
+    if start is None:
+        out = lines + ["[Default Applications]", entry]
     else:
-        raise ApiError("No app can open this kind of file yet")
+        end = next((i for i in hdrs if i > start), len(lines))
+        body = [l for l in lines[start + 1:end] if not ("=" in l and norm_mime(l.partition("=")[0]) == mime)]
+        out = lines[:start + 1] + [entry] + body + lines[end:]
+    os.makedirs(os.path.dirname(USER_MIMEAPPS), exist_ok=True)
+    tmp = USER_MIMEAPPS + ".zurbax-tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write("\n".join(out) + "\n")
+    os.replace(tmp, USER_MIMEAPPS)
     return {"ok": True}
+
+
+def exec_with_file(execline, p):
+    """Fill a .desktop Exec line with one file. Flatpak's @@ file-forwarding markers
+    are dropped: there is no document portal, and the file apps here can see the
+    whole disk, so the plain path works."""
+    out = []
+    for a in shlex.split(execline):
+        if a in ("@@", "@@u", "--file-forwarding"):
+            continue
+        if a in ("%f", "%F"):
+            out.append(p)
+        elif a in ("%u", "%U"):
+            out.append("file://" + urllib.parse.quote(p))
+        elif re.fullmatch(r"%[a-zA-Z]", a):
+            continue
+        else:
+            out.append(a.replace("%%", "%"))
+    return out
+
+
+def fs_open(path, app_id=None):
+    p = any_path(path)
+    if not os.path.exists(p):
+        raise ApiError("No such file", 404)
+    if p.lower().endswith((".exe", ".msi", ".bat")) and not app_id:
+        spawn(["zbridge", "run", p])
+        return {"ok": True}
+    mime = mime_of(p)
+    apps = mime_handlers(mime)
+    if app_id:
+        app = next((a for a in apps if a["id"] == app_id), None)
+        if not app:
+            raise ApiError("That app can't open this kind of file", 404)
+    else:
+        want = default_for(mime)
+        app = next((a for a in apps if a["id"] == want), None) or (apps[0] if apps else None)
+    if not app:
+        raise ApiError("No app can open this kind of file yet")
+    cmd = exec_with_file(app["exec"], p)
+    spawn(["foot"] + cmd if app["terminal"] else cmd, cwd=os.path.dirname(p))
+    return {"ok": True, "app": app["id"]}
+
+# ------------------------------------------------------------------ drives (USB sticks)
+
+MOUNT_HELPER = "/usr/libexec/zurbax/zurbax-mount"
+
+
+def mount_helper(*args):
+    p = subprocess.run(["sudo", "-n", MOUNT_HELPER] + list(args), capture_output=True, text=True, timeout=90)
+    if p.returncode != 0:
+        raise ApiError((p.stderr or "drive helper failed").strip().splitlines()[-1][:300], 500)
+    try:
+        return json.loads(p.stdout or "{}")
+    except ValueError:
+        return {}
+
+
+def drive_name(d):
+    return d.get("label") or d.get("model") or ("Disc" if d.get("optical") else "USB drive")
+
+
+def drives_list():
+    if not os.path.exists(MOUNT_HELPER):
+        return {"drives": []}
+    out = []
+    for d in mount_helper("list").get("drives", []):
+        d["name"] = drive_name(d)
+        if d.get("mount"):
+            try:
+                st = os.statvfs(d["mount"])
+                d["free"], d["total"] = st.f_bavail * st.f_frsize, st.f_blocks * st.f_frsize
+            except OSError:
+                pass
+        out.append(d)
+    return {"drives": out}
+
+
+def drive_action(action, dev):
+    if action not in ("mount", "unmount", "eject") or not re.fullmatch(r"/dev/[a-z0-9]+", dev or ""):
+        raise ApiError("bad drive")
+    r = mount_helper(action, dev)
+    push_event({"type": "drives"})
+    return {"ok": True, "mount": r.get("mount")}
+
+
+def block_snapshot():
+    """Cheap fingerprint of the block devices (a disc going in changes its size)."""
+    snap = []
+    try:
+        for n in sorted(os.listdir("/sys/class/block")):
+            snap.append((n, read_file("/sys/class/block/%s/size" % n)))
+    except OSError:
+        pass
+    return snap
+
+
+def drives_watch():
+    """Open USB sticks as they are plugged in, like Windows does."""
+    if not os.path.exists(MOUNT_HELPER):
+        return
+    seen, first, snap = set(), True, None
+    while True:
+        cur = block_snapshot()
+        if cur == snap:
+            time.sleep(2)
+            continue
+        if not first:
+            time.sleep(1.5)   # let the new drive's partitions show up
+            cur = block_snapshot()
+        snap = cur
+        try:
+            ds = mount_helper("list").get("drives", [])
+        except (ApiError, subprocess.SubprocessError, OSError):
+            snap = None
+            time.sleep(5)
+            continue
+        now = {d["path"] for d in ds}
+        new = [d for d in ds if d["path"] not in seen]
+        seen = now
+        for d in new:
+            if first or d.get("mount"):
+                continue   # don't mount what was already there when the desktop started
+            try:
+                mp = mount_helper("mount", d["path"]).get("mount")
+                push_event({"type": "drives", "added": {"name": drive_name(d), "mount": mp}})
+            except ApiError as e:
+                push_event({"type": "drives", "failed": {"name": drive_name(d), "error": str(e)}})
+        if not first:
+            push_event({"type": "drives"})
+        first = False
+        time.sleep(2)
+
+# ------------------------------------------------------------------ archives
+
+ARCHIVE_DECOMP = {".gz": ["gzip", "-dc"], ".tgz": ["gzip", "-dc"], ".xz": ["xz", "-dc"], ".txz": ["xz", "-dc"],
+                  ".zst": ["zstd", "-dc"], ".tzst": ["zstd", "-dc"]}
+
+
+def unique_path(p):
+    base, n = p, 1
+    while os.path.lexists(p):
+        n += 1
+        p = "%s (%d)" % (base, n)
+    return p
+
+
+def fs_extract(path):
+    """Extract a .zip/.tar(.gz/.xz/.zst) next to it, into a new folder named after it."""
+    import tarfile
+    import zipfile
+    a = any_path(path)
+    if not os.path.isfile(a):
+        raise ApiError("No such file", 404)
+    name = os.path.basename(a)
+    low = name.lower()
+    stem = re.sub(r"(\.tar)?\.(zip|tar|gz|tgz|xz|txz|zst|tzst)$", "", name, flags=re.I) or "Extracted"
+    parent = writable(os.path.dirname(a))
+    dest = unique_path(os.path.join(parent, stem))
+    free = os.statvfs(parent)
+    free = free.f_bavail * free.f_frsize
+    os.mkdir(dest)
+    try:
+        if low.endswith(".zip"):
+            with zipfile.ZipFile(a) as z:
+                if sum(i.file_size for i in z.infolist()) > free:
+                    raise ApiError("Not enough free space to extract this")
+                for i in z.infolist():
+                    # zipfile already strips "..", drive letters and leading "/"; check anyway
+                    target = os.path.realpath(os.path.join(dest, i.filename))
+                    if target != dest and not target.startswith(dest + os.sep):
+                        raise ApiError("This archive has unsafe file names")
+                z.extractall(dest)
+        else:
+            ext = next((e for e in ARCHIVE_DECOMP if low.endswith(e)), None)
+            is_tar = low.endswith((".tar", ".tgz", ".txz", ".tzst")) or ".tar." in low
+            if not is_tar and ext:
+                # a single compressed file (notes.txt.gz): just decompress it
+                out = unique_path(os.path.join(parent, re.sub(r"\.(gz|xz|zst)$", "", name, flags=re.I)))
+                try:
+                    with open(out, "wb") as f:
+                        p = subprocess.run(ARCHIVE_DECOMP[ext] + [a], stdout=f, stderr=subprocess.PIPE, timeout=3600)
+                    if p.returncode != 0:
+                        raise ApiError("This file is damaged or not supported")
+                except BaseException:
+                    if os.path.exists(out):
+                        os.unlink(out)
+                    raise
+                os.rmdir(dest)
+                return {"ok": True, "path": out}
+            elif is_tar:
+                proc = None
+                if ext:
+                    proc = subprocess.Popen(ARCHIVE_DECOMP[ext] + [a], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+                    tf = tarfile.open(fileobj=proc.stdout, mode="r|")
+                else:
+                    tf = tarfile.open(a, mode="r:")
+                with tf:
+                    tf.extractall(dest, filter="data")   # no paths outside dest, no devices, no setuid
+                if proc and proc.wait() != 0:
+                    raise ApiError("This file is damaged or not supported")
+            else:
+                raise ApiError("This kind of archive can't be extracted yet")
+    except (zipfile.BadZipFile, tarfile.TarError, EOFError, OSError, ApiError) as e:
+        shutil.rmtree(dest, ignore_errors=True)
+        if isinstance(e, ApiError):
+            raise
+        if isinstance(e, OSError) and e.errno == errno.ENOSPC:
+            raise ApiError("Not enough free space to extract this")
+        raise ApiError("Couldn't extract: " + (str(e) or "the archive is damaged")[:200])
+    # an archive holding one folder: don't nest it twice (photos/photos/...)
+    items = os.listdir(dest)
+    if len(items) == 1 and os.path.isdir(os.path.join(dest, items[0])) and items[0] == os.path.basename(dest):
+        tmp = dest + ".zurbax-tmp"
+        os.rename(dest, tmp)
+        os.rename(os.path.join(tmp, items[0]), dest)
+        os.rmdir(tmp)
+    return {"ok": True, "path": dest}
+
+
+def fs_compress(paths, name):
+    import zipfile
+    if not isinstance(paths, list) or not paths or not all(isinstance(x, str) for x in paths):
+        raise ApiError("bad paths")
+    srcs = [any_path(x) for x in paths]
+    for x in srcs:
+        if not os.path.lexists(x):
+            raise ApiError("No such file", 404)
+    parent = writable(os.path.dirname(srcs[0]))
+    name = re.sub(r"[/\0]", "_", name or "").strip() or (os.path.basename(srcs[0]) if len(srcs) == 1 else "Archive")
+    if not name.lower().endswith(".zip"):
+        name += ".zip"
+    out = os.path.join(parent, name)
+    if os.path.lexists(out):
+        stem = name[:-4]
+        n = 2
+        while os.path.lexists(os.path.join(parent, "%s (%d).zip" % (stem, n))):
+            n += 1
+        out = os.path.join(parent, "%s (%d).zip" % (stem, n))
+    tmp = out + ".zurbax-tmp"
+    try:
+        with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as z:
+            for src in srcs:
+                base = os.path.dirname(src)
+                if os.path.isdir(src) and not os.path.islink(src):
+                    for root, dirs, files in os.walk(src):
+                        rel = os.path.relpath(root, base)
+                        if not files and not dirs:
+                            z.write(root, rel + "/")
+                        for f in files:
+                            fp = os.path.join(root, f)
+                            if os.path.isfile(fp):
+                                z.write(fp, os.path.join(rel, f))
+                elif os.path.isfile(src):
+                    z.write(src, os.path.basename(src))
+        os.replace(tmp, out)
+    except OSError as e:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise ApiError("Couldn't make the ZIP: " + (e.strerror or str(e)))
+    return {"ok": True, "path": out}
 
 # ------------------------------------------------------------------ bridge & care (call the CLIs)
 
@@ -1806,6 +2276,7 @@ ROUTES_GET = {
     "apps": lambda q: {"apps": list_apps()},
     "windows": lambda q: {"windows": windows()},
     "fs/home": lambda q: {"home": HOME},
+    "drives": lambda q: drives_list(),
     "dmesg": lambda q: {"lines": dmesg_lines()},
     "bridge/list": lambda q: zbridge("list"),
     "store/installed": lambda q: store_installed(),
@@ -1840,7 +2311,12 @@ ROUTES_POST = {
     "fs/restore": lambda b: fs_restore(S(b, "path")),
     "fs/empty_trash": lambda b: fs_empty_trash(),
     "fs/rename": lambda b: fs_rename(S(b, "path"), S(b, "to")),
-    "fs/open": lambda b: fs_open(S(b, "path")),
+    "fs/open": lambda b: fs_open(S(b, "path"), b.get("app") if isinstance(b.get("app"), str) else None),
+    "fs/handlers": lambda b: fs_handlers(S(b, "path")),
+    "fs/extract": lambda b: fs_extract(S(b, "path")),
+    "fs/compress": lambda b: fs_compress(b.get("paths"), b.get("name") if isinstance(b.get("name"), str) else ""),
+    "drives/action": lambda b: drive_action(S(b, "action"), S(b, "dev")),
+    "fs/set_default": lambda b: fs_set_default(S(b, "mime"), S(b, "app")),
     "bridge/info": lambda b: zbridge("info", any_path(S(b, "path"))),
     "bridge/install": lambda b: zbridge("install", any_path(S(b, "path")), "--name", S(b, "name") or "", detach=True),
     "bridge/run": lambda b: zbridge("run", S(b, "target"), detach=True),
@@ -1967,7 +2443,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         if not hmac.compare_digest(t.encode(), TOKEN.encode()):
             return self.send(403, {"error": "forbidden"})
         try:
-            p = in_home((q.get("path") or [""])[0])
+            p = writable((q.get("path") or [""])[0])
         except ApiError as e:
             return self.send(e.code, {"error": str(e)})
         ctype = self.MEDIA_TYPES.get(os.path.splitext(p)[1].lower())
@@ -2065,7 +2541,30 @@ def control_fifo():
                 push_event({"type": "shell", "cmd": cmd})
 
 
+USER_DIRS = [("DESKTOP", "Desktop"), ("DOWNLOAD", "Downloads"), ("DOCUMENTS", "Documents"), ("MUSIC", "Music"),
+             ("PICTURES", "Pictures"), ("VIDEOS", "Videos"), ("TEMPLATES", "Templates"), ("PUBLICSHARE", "Public")]
+
+
+def make_user_dirs():
+    """The usual folders (Documents, Downloads, ...) like a new Windows account has,
+    and user-dirs.dirs so Firefox and the apps save to the same places."""
+    for _k, name in USER_DIRS:
+        try:
+            os.makedirs(os.path.join(HOME, name), exist_ok=True)
+        except OSError:
+            pass
+    cfg = os.path.join(HOME, ".config/user-dirs.dirs")
+    if not os.path.exists(cfg):
+        try:
+            os.makedirs(os.path.dirname(cfg), exist_ok=True)
+            with open(cfg, "w") as f:
+                f.write("".join('XDG_%s_DIR="$HOME/%s"\n' % kv for kv in USER_DIRS))
+        except OSError:
+            pass
+
+
 def main():
+    make_user_dirs()
     d = os.path.join(RUNTIME, "zurbax")
     os.makedirs(d, mode=0o700, exist_ok=True)
     tok = os.path.join(d, "token")
@@ -2073,6 +2572,7 @@ def main():
     with os.fdopen(fd, "w") as f:
         f.write(TOKEN)
     threading.Thread(target=control_fifo, daemon=True).start()
+    threading.Thread(target=drives_watch, daemon=True).start()
     cpu_percent()
     srv = Server(("127.0.0.1", PORT), Handler)
     srv.serve_forever()

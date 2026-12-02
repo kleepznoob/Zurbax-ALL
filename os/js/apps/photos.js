@@ -29,7 +29,9 @@
 
   Z.registerApp({
     id: 'photos', name: 'Photos', icon: 'image', hue: 200, w: 900, h: 600, single: true, keywords: 'pictures images gallery viewer',
-    async launch(win) {
+    onArgs(win, args) { if (args.path && win.photosShow) win.photosShow(args.path); },
+    async launch(win, args) {
+      args = args || {};
       const photos = [];
       const grid = el('div', { class: 'ph-grid' });
       const empty = el('div', { class: 'empty', text: 'No photos yet. Add some from your computer.' });
@@ -42,14 +44,25 @@
       // samples: the built-in photo wallpaper (+ your own wallpaper)
       Z.wallpapers.filter((w) => w.img).forEach((w) => photos.push({ name: w.name, url: w.img }));
       const cw = Z.store.get('customWallpaper', null); if (cw) photos.push({ name: 'Your wallpaper', url: cw.img });
+      const listDir = async (dir) => {
+        try { (await Z.fs.list(dir)).filter((e) => !e.dir && IMG_EXT.test(e.name)).forEach((e) => { if (!photos.some((p) => p.path === e.path)) photos.push({ name: e.name, path: e.path, url: Z.host.mediaUrl(e.path) }); }); } catch (e) { /* folder missing */ }
+      };
       if (Z.host.real) {
         try {
           const home = await Z.fs.home();
-          for (const dir of [home + '/Pictures', home + '/Downloads', home + '/Desktop']) {
-            try { (await Z.fs.list(dir)).filter((e) => !e.dir && IMG_EXT.test(e.name)).forEach((e) => photos.push({ name: e.name, url: Z.host.mediaUrl(e.path) })); } catch (e) { /* folder missing */ }
-          }
+          for (const dir of [home + '/Pictures', home + '/Downloads', home + '/Desktop']) await listDir(dir);
         } catch (e) { /* */ }
       }
+      // Opened from Files: show the pictures of that folder and open this one.
+      win.photosShow = async (path) => {
+        const dir = path.replace(/\/[^/]*$/, '') || '/';
+        await listDir(dir);
+        if (!photos.some((p) => p.path === path)) photos.push({ name: path.split('/').pop(), path, url: Z.host.mediaUrl(path) });
+        render();
+        const i = photos.findIndex((p) => p.path === path);
+        win.body.querySelectorAll('.ph-view').forEach((v) => v.remove());
+        open(i, grid.children[i] || grid);
+      };
       function render() {
         grid.innerHTML = '';
         if (!photos.length) { grid.appendChild(empty); return; }
@@ -90,6 +103,7 @@
         function close() { view.classList.remove('open'); view.classList.add('closing'); setTimeout(() => view.remove(), Z.dur(320) + 30); }
       }
       render();
+      if (args.path && Z.host.real) win.photosShow(args.path);
     },
   });
 })();

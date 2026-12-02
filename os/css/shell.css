@@ -442,6 +442,12 @@ body.need-pass .lock-pass { display: flex; }
 .power-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .power-grid button { height: 84px; border-radius: var(--r-l); background: var(--sc4); display: grid; place-content: center; justify-items: center; gap: 8px; font-size: .88rem; transition: background var(--d-s) var(--ease), border-radius var(--d-m) var(--ease-spring); }
 .power-grid button:hover { background: var(--primary-container); color: var(--on-primary-container); border-radius: var(--r-xl); }
+.dialog.ow h2 { font-size: 1.25rem; overflow-wrap: anywhere; }
+.ow-list { display: grid; gap: 2px; max-height: 320px; overflow: auto; margin: 12px -8px 0; }
+.ow-item { display: flex; align-items: center; gap: 14px; padding: 8px 12px; border-radius: var(--r-l); text-align: left; font-size: .92rem; }
+.ow-item:hover { background: color-mix(in srgb, var(--on-surface) 7%, transparent); }
+.ow-item.on { background: var(--secondary-container); color: var(--on-secondary-container); font-weight: 600; }
+.ow-always { display: flex; align-items: center; gap: 10px; margin-top: 14px; font-size: .88rem; color: var(--on-surface-variant); }
 .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 
 /* --------------------------------------------------------------- buttons */

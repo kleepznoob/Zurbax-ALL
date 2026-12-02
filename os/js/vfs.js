@@ -22,7 +22,11 @@
       emptyTrash: () => h.emptyTrash(),
       trash: async () => (await h.home()).home + '/.local/share/Trash/files',
       rename: (p, to) => h.rename(p, to),
-      open: (p) => h.open(p),
+      open: (p, app) => h.open(p, app),
+      handlers: (p) => h.handlers(p),
+      extract: (p) => h.extract(p),
+      compress: (ps, n) => h.compress(ps, n),
+      setDefault: (m, a) => h.setDefault(m, a),
       join: (a, b) => (a.endsWith('/') ? a : a + '/') + b,
       virtual: false,
     };
@@ -174,6 +178,10 @@
       delete a.dir.children[a.name]; save(); Z.emit('fs:change', norm(to));
     },
     async open(p) { return { ok: false }; },
+    async handlers() { return { mime: null, apps: [], default: null }; },
+    async extract() { throw new Error('Available on the installed Zurbax OS'); },
+    async compress() { throw new Error('Available on the installed Zurbax OS'); },
+    async setDefault() { return { ok: true }; },
     usage() { try { return JSON.stringify(root).length; } catch (e) { return 0; } },
     reset() { root = seed(); save(); Z.emit('fs:change', '/'); },
   };

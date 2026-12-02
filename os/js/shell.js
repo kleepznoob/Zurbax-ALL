@@ -429,6 +429,7 @@
       Z.el('div', {}, [Z.el('div', { class: 'n-title', text: n.title }), n.body ? Z.el('div', { class: 'n-body', text: n.body }) : null]),
       Z.el('div', { class: 'n-meta', text: Z.fmtTime(n.time) }),
     ]);
+    if (n.onclick) el.addEventListener('click', () => n.onclick());
     if (onDismiss) el.addEventListener('click', onDismiss);
     return el;
   }
@@ -597,6 +598,37 @@
     });
   };
 
+  // "Open with" picker. apps: [{id, name, img?, app?}]. Resolves {app, always} or null.
+  Z.chooseApp = function (title, apps, current) {
+    return new Promise((resolve) => {
+      const wrap = Z.el('section', { class: 'dialog-wrap confirm', role: 'presentation' });
+      let pick = apps.find((a) => a.id === current) || apps[0];
+      const done = (v) => { wrap.classList.remove('open'); setTimeout(() => wrap.remove(), Z.dur(300)); document.removeEventListener('keydown', key, true); resolve(v); };
+      const key = (e) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); done(null); } };
+      const always = Z.el('input', { type: 'checkbox' });
+      const list = Z.el('div', { class: 'ow-list', role: 'listbox' });
+      const ok = Z.el('button', { class: 'btn filled', text: 'Open', onclick: () => done({ app: pick, always: always.checked }) });
+      apps.forEach((a) => {
+        const b = Z.el('button', { class: 'ow-item' + (a === pick ? ' on' : ''), role: 'option', 'aria-selected': String(a === pick) }, [
+          Z.appIcon(a.app ? Z.apps[a.app] : { img: a.icon, icon: 'window', hue: (a.name.charCodeAt(0) * 37) % 360 }, 32),
+          Z.el('span', { text: a.name + (a.id === current ? '  (default)' : '') }),
+        ]);
+        b.addEventListener('click', () => { pick = a; list.querySelectorAll('.ow-item').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-selected', String(x === b)); }); });
+        b.addEventListener('dblclick', () => done({ app: a, always: always.checked }));
+        list.appendChild(b);
+      });
+      wrap.appendChild(Z.el('div', { class: 'dialog ow', role: 'dialog', 'aria-label': title }, [
+        Z.el('h2', { text: title }), list,
+        Z.el('label', { class: 'ow-always' }, [always, Z.el('span', { text: 'Always use this app for this kind of file' })]),
+        Z.el('div', { class: 'actions' }, [Z.el('button', { class: 'btn text', text: 'Cancel', onclick: () => done(null) }), ok]),
+      ]));
+      wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) done(null); });
+      document.addEventListener('keydown', key, true);
+      document.body.appendChild(wrap);
+      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); });
+    });
+  };
+
   /* ============================================================ shortcuts */
   let metaAlone = false;
   window.addEventListener('keydown', (e) => {
@@ -682,6 +714,12 @@
           after = Math.max(after, ev.seq);
           if (ev.type === 'apps') { await loadNativeApps(); renderDock(); continue; }
           if (ev.type === 'notify') { Z.notify({ title: ev.title || 'Notification', body: ev.body || '', icon: 'bell' }); continue; }
+          if (ev.type === 'drives') {
+            Z.emit('drives:change', ev);
+            if (ev.added) Z.notify({ title: ev.added.name + ' is ready', body: 'Click to open it in Files', icon: 'storage', appId: 'files', onclick: () => Z.wm.open('files', { path: ev.added.mount }) });
+            if (ev.failed) Z.notify({ title: 'Couldn’t open ' + ev.failed.name, body: ev.failed.error || '', icon: 'storage', appId: 'files' });
+            continue;
+          }
           if (ev.type !== 'shell') continue;
           if (ev.cmd === 'lock') lock();
           else if (body.classList.contains('locked')) continue;

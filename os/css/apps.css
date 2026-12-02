@@ -554,3 +554,7 @@ body.in-setup #dock, body.in-setup .hot, body.in-setup .bump { opacity: 0; point
 .cr-note img { width: 120px; height: 120px; object-fit: cover; border-radius: 14px; }
 .cr-note b { display: block; margin: 6px 0 4px; font-size: 1rem; }
 .cr-note p { margin: 0; font-size: .85rem; line-height: 1.5; color: var(--on-surface-variant); }
+.fx-drive { display: flex; align-items: center; gap: 2px; }
+.fx-drive > button[data-p] { flex: 1; min-width: 0; }
+.fx-drive > button[data-p] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fx-side .fx-eject { width: 34px; height: 34px; padding: 0; justify-content: center; flex: none; color: var(--on-surface-variant); }
