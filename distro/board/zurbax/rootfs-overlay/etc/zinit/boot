@@ -41,3 +41,16 @@ dd if=/dev/urandom of=/var/lib/random-seed bs=512 count=1 2>/dev/null
 echo 10 > /proc/sys/vm/swappiness 2>/dev/null
 [ -w /sys/kernel/mm/transparent_hugepage/enabled ] && echo madvise > /sys/kernel/mm/transparent_hugepage/enabled
 exit 0
+
+# Performance: on AC power ask the CPU for full speed; on battery stay balanced.
+ac=0
+for s in /sys/class/power_supply/*/online; do [ -r "$s" ] && [ "$(cat "$s")" = 1 ] && ac=1; done
+ls /sys/class/power_supply/BAT* >/dev/null 2>&1 || ac=1   # desktops: no battery
+for p in /sys/devices/system/cpu/cpufreq/policy*; do
+	[ -d "$p" ] || continue
+	if [ -w "$p/energy_performance_preference" ]; then
+		[ $ac = 1 ] && echo performance >"$p/energy_performance_preference" 2>/dev/null || echo balance_performance >"$p/energy_performance_preference" 2>/dev/null
+	elif [ -w "$p/scaling_governor" ] && grep -qw schedutil "$p/scaling_available_governors" 2>/dev/null; then
+		echo schedutil >"$p/scaling_governor"
+	fi
+done

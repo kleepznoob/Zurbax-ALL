@@ -3,7 +3,7 @@
 /* ------------------------------------------------ top-right notch + pip */
 /* a quarter-circle bump that grows out of the top-right corner */
 .hot-chat { top: 0; right: 0; width: 14px; height: 14px; }
-.bump-chat { top: 0; right: 0; width: 74px; height: 74px; border-radius: 0 0 0 74px; transform: translate(100%, -100%); transform-origin: 100% 0; }
+.bump-chat { top: 0; right: 0; width: 74px; height: 74px; border-radius: 0 0 0 74px; transform: scale(0); transform-origin: 100% 0; }
 .bump-chat.show { transform: none; }
 .bump-chat .bump-in { margin: 0 0 18px 18px; }
 .bump-chat .bump-in span { display: none; }
@@ -21,7 +21,7 @@ body.locked .chat-pip { display: none; }
   transform-origin: 100% 0; transform: scale(.12, .05); opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
-#chat.open { transform: none; opacity: 1; visibility: visible; transition: transform var(--d-xl) var(--ease-spring), opacity var(--d-xs) var(--ease); }
+#chat.open { transform: none; opacity: 1; visibility: visible; transition: transform var(--d-l) var(--ease-emph), opacity var(--d-xs) var(--ease); }
 /* notch fillets: left of the top edge and under the right edge */
 #chat::before, #chat::after { content: ''; position: absolute; width: var(--pf); height: var(--pf); pointer-events: none; }
 #chat::before { top: 0; left: calc(-1 * var(--pf)); background: radial-gradient(circle at 0 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }

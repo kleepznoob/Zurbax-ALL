@@ -1,16 +1,44 @@
 #!/bin/sh
 # Runs the Zurbax shell page in a dedicated, locked-down Firefox profile and
 # restarts it if it ever exits. Started from the sway config.
+#
+# Firefox ignores --name/--class for its Wayland app_id, so the shell window
+# is recognised by PID: the PID goes to $XDG_RUNTIME_DIR/zurbax/shell.pid
+# (hostd reads it) and sway is told to tile that window full-screen.
 P="$HOME/.cache/zurbax/shell-profile"
-mkdir -p "$P"
+RUN="$XDG_RUNTIME_DIR/zurbax"
+mkdir -p "$P" "$RUN"
 cp -f /usr/share/zurbax/firefox-shell/user.js "$P/user.js"
+if [ "$WLR_RENDERER" != "pixman" ]; then
+	# A real GPU is driving the screen: let Firefox use it fully.
+	cat >>"$P/user.js" <<'EOF'
+user_pref("gfx.webrender.all", true);
+user_pref("layers.acceleration.force-enabled", true);
+user_pref("media.ffmpeg.vaapi.enabled", true);
+user_pref("widget.dmabuf.force-enabled", true);
+EOF
+else
+	# Software drawing: keep Firefox on its fast software renderer.
+	echo 'user_pref("gfx.webrender.software", true);' >>"$P/user.js"
+fi
+rm -f "$P/lock" "$P/.parentlock"   # stale locks after a crash or power-off
 # wait for hostd
 for i in $(seq 1 50); do
-	[ -s "$XDG_RUNTIME_DIR/zurbax/token" ] && break
+	[ -s "$RUN/token" ] && break
 	sleep 0.1
 done
 while :; do
-	firefox --kiosk --no-remote --new-instance --profile "$P" --name zurbax-shell --class zurbax-shell \
-		"http://127.0.0.1:7777/" >/dev/null 2>&1
+	firefox --kiosk --no-remote --new-instance --profile "$P" "http://127.0.0.1:7777/" >/dev/null 2>&1 &
+	pid=$!
+	echo "$pid" >"$RUN/shell.pid"
+	# make the shell window fill the screen as soon as it appears
+	for i in $(seq 1 300); do
+		kill -0 "$pid" 2>/dev/null || break
+		if swaymsg "[pid=$pid]" floating disable, border none, fullscreen disable, focus >/dev/null 2>&1; then
+			break
+		fi
+		sleep 0.2
+	done
+	wait "$pid"
 	sleep 1
 done

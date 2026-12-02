@@ -42,6 +42,20 @@ MAX_READ = 2 * 1024 * 1024
 MAX_BODY = 4 * 1024 * 1024
 SHELL_APP_ID = "zurbax-shell"
 
+
+def shell_pid():
+    """PID of the Firefox that renders the shell (written by zurbax-shell-run)."""
+    try:
+        with open(os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "zurbax", "shell.pid")) as f:
+            return int(f.read().strip() or 0)
+    except (OSError, ValueError):
+        return 0
+
+
+def shell_sel():
+    p = shell_pid()
+    return "[pid=%d]" % p if p else "[app_id=%s]" % SHELL_APP_ID
+
 # ------------------------------------------------------------------ helpers
 
 class ApiError(Exception):
@@ -343,9 +357,9 @@ def walk(node, ws=None, out=None):
     if node.get("type") in ("con", "floating_con") and node.get("pid") and not node.get("nodes"):
         props = node.get("window_properties") or {}
         app_id = node.get("app_id") or props.get("class") or ""
-        if app_id != SHELL_APP_ID and not (node.get("name") or "").startswith("Zurbax Shell"):
+        if app_id != SHELL_APP_ID and node.get("pid") != shell_pid() and not (node.get("name") or "").startswith("Zurbax Shell"):
             out.append({
-                "id": node["id"], "app_id": app_id, "class": props.get("class", ""),
+                "id": node["id"], "app_id": app_id, "class": props.get("class", ""), "pid": node.get("pid"),
                 "title": node.get("name") or app_id, "focused": bool(node.get("focused")),
                 "hidden": ws == "__i3_scratch", "rect": node.get("rect"),
             })
@@ -392,7 +406,7 @@ def hide_all(on):
                     except ApiError:
                         pass
             try:
-                sway("[app_id=%s]" % SHELL_APP_ID, "focus")
+                sway(shell_sel(), "focus")
             except ApiError:
                 pass
         else:
@@ -707,20 +721,60 @@ def care(action):
 CLAUDE_ID = "zurbax-claude"
 
 
+_claude = {"proc": None}
+
+
+def _claude_place(sel):
+    sway(sel, "floating", "enable")
+    sway(sel, "border", "none")
+    sway(sel, "resize", "set", "width", "34", "ppt", "height", "100", "ppt")
+    sway(sel, "move", "position", "66", "ppt", "0", "ppt")
+
+
+def _claude_wait_and_place(proc):
+    for _ in range(150):  # Firefox can take a while on first start
+        if proc.poll() is not None:
+            return
+        if any(w.get("pid") == proc.pid for w in windows()):
+            try:
+                _claude_place("[pid=%d]" % proc.pid)
+            except ApiError:
+                pass
+            return
+        time.sleep(0.2)
+
+
 def claude_toggle():
-    """Right-edge panel: a real Firefox window with claude.ai docked on the right."""
-    w = next((x for x in windows() if x["app_id"] == CLAUDE_ID), None)
-    if not w:
+    """Right-edge panel: a real Firefox window with claude.ai docked on the right.
+    Firefox ignores --name/--class for the Wayland app_id, so the window is
+    tracked by the PID of the Firefox we started."""
+    proc = _claude["proc"]
+    if proc is not None and proc.poll() is not None:
+        proc = _claude["proc"] = None
+    w = next((x for x in windows() if proc and x.get("pid") == proc.pid), None)
+    if proc is None:
         prof = os.path.join(HOME, ".local/share/zurbax/claude-profile")
         os.makedirs(prof, exist_ok=True)
-        spawn(["firefox", "--no-remote", "--new-instance", "--profile", prof, "--name", CLAUDE_ID,
-               "--class", CLAUDE_ID, "https://claude.ai/"])
+        for lock in ("lock", ".parentlock"):  # stale lock from a crash or power-off
+            try:
+                os.remove(os.path.join(prof, lock))
+            except OSError:
+                pass
+        try:
+            proc = subprocess.Popen(["firefox", "--no-remote", "--new-instance", "--profile", prof, "https://claude.ai/"],
+                                    cwd=HOME, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, start_new_session=True)
+        except FileNotFoundError:
+            raise ApiError("Firefox is not installed", 500)
+        _claude["proc"] = proc
+        threading.Thread(target=_claude_wait_and_place, args=(proc,), daemon=True).start()
+    elif w is None:
+        pass  # still starting up
     elif w["hidden"] or not w["focused"]:
         sel = "[con_id=%d]" % w["id"]
         if w["hidden"]:
             sway(sel, "scratchpad", "show")
-        sway(sel, "resize", "set", "width", "34", "ppt", "height", "100", "ppt")
-        sway(sel, "move", "position", "66", "ppt", "0", "ppt")
+        _claude_place(sel)
         sway(sel, "focus")
     else:
         sway("[con_id=%d]" % w["id"], "move", "scratchpad")
@@ -1552,7 +1606,7 @@ def control_fifo():
                         pass
                     continue
                 try:
-                    sway("[app_id=%s]" % SHELL_APP_ID, "focus")
+                    sway(shell_sel(), "focus")
                 except ApiError:
                     pass
                 push_event({"type": "shell", "cmd": cmd})
