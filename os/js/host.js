@@ -110,7 +110,12 @@
       status: (id) => api('store/status?id=' + encodeURIComponent(id || '')),
       launch: (id) => api('store/launch', { id }),
     },
-    claude: () => api('claude', {}),
+    // Tools from the web: official downloads, checked against the publisher's checksums
+    tools: {
+      list: () => api('tools/list'),
+      install: (id) => api('tools/install', { id }),
+      remove: (id) => api('tools/remove', { id }),
+    },
     events: (after) => api('events?after=' + (after | 0)),
   };
 
@@ -233,8 +238,8 @@
       if (action === 'update') return { updates: [], note: 'Updates are installed on the real Zurbax OS with zpkg.' };
       return {};
     },
-    async claude() {},
     store: null,
+    tools: null,
     async events() { return {}; },
   };
 

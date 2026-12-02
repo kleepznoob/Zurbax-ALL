@@ -37,7 +37,7 @@
       const page = el('div', { class: 'sto-page' });
       const root = el('div', { class: 'sto' }, [el('div', { class: 'sto-top' }, [tabs, el('span', { class: 'sto-by', html: 'Powered by <b>Flathub</b>' })]), page]);
       win.body.appendChild(root);
-      const TABS = [['discover', 'Discover'], ['installed', 'Installed'], ['updates', 'Updates']];
+      const TABS = [['discover', 'Discover'], ['installed', 'Installed'], ['updates', 'Updates'], ['tools', 'Tools from the web']];
       let tab = 'discover';
       TABS.forEach(([id, label]) => tabs.appendChild(el('button', { class: id === tab ? 'on' : '', text: label, onclick: (e) => { tab = id; tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === e.currentTarget)); show(); } })));
 
@@ -171,7 +171,43 @@
       }
       let st = 0;
       search.addEventListener('input', () => { clearTimeout(st); const q = search.value.trim(); st = setTimeout(() => (q.length > 1 ? doSearch(q) : show()), 350); });
-      function show() { if (tab === 'discover') discover(); else showInstalled(tab === 'updates'); }
+      // Tools from the web: programs that aren't on Flathub, fetched from the maker's
+      // official release and checked against the checksums they publish.
+      const T = Z.host.tools;
+      const PREVIEW_TOOLS = [{ id: 'ventoy', name: 'Ventoy', summary: 'Make bootable USB drives for Windows 10/11 and Linux: put ISO files on the stick and choose one when the PC starts.', publisher: 'ventoy.net', license: 'GPL-3.0', home: 'https://www.ventoy.net/', installed: '' }];
+      async function showTools() {
+        if (tab !== 'tools') return;
+        let list;
+        try { list = real && T ? (await T.list()).tools : PREVIEW_TOOLS; } catch (e) { return fail(e); }
+        if (tab !== 'tools') return;
+        page.innerHTML = '';
+        page.appendChild(el('div', { class: 'card sto-note' }, [el('span', { html: Z.icon('download', 20) }), el('span', { html:
+          '<b>Tools from the web</b><br>Useful programs that aren\u2019t on Flathub, downloaded straight from their makers\u2019 official releases. ' +
+          'Zurbax checks every download against the checksum the maker publishes, and won\u2019t install it if they don\u2019t match. These tools aren\u2019t sandboxed.' })]));
+        if (!real) page.appendChild(el('div', { class: 'card muted sto-note', html: Z.icon('info', 18) + '<span>This is the web preview. On Zurbax OS these tools install for real.</span>' }));
+        const l = el('div', { class: 'list', style: { marginTop: '12px' } });
+        let busy = false;
+        list.forEach((t) => {
+          busy = busy || !!t.running;
+          const status = t.running ? (t.percent != null ? t.percent + '%  ' : '') + (t.step || 'Working\u2026')
+            : t.error ? 'Failed: ' + t.error : t.installed ? 'Installed \u00b7 version ' + t.installed : '';
+          const acts = [];
+          if (!real) acts.push(el('button', { class: 'btn filled', text: 'Install', disabled: true }));
+          else if (t.running) acts.push(el('button', { class: 'btn tonal', text: 'Installing\u2026', disabled: true }));
+          else if (t.installed) {
+            acts.push(el('button', { class: 'btn filled', text: 'Open', onclick: () => Z.host.launch('zurbax-tool-' + t.id) }));
+            acts.push(el('button', { class: 'btn text', text: 'Remove', onclick: async (e) => { if (!confirm('Remove ' + t.name + '?')) return; e.target.disabled = true; try { await T.remove(t.id); } catch (err) { alert(err.message); } showTools(); } }));
+          } else acts.push(el('button', { class: 'btn filled', text: t.error ? 'Try again' : 'Install', onclick: async (e) => { e.target.disabled = true; try { await T.install(t.id); } catch (err) { alert(err.message); } showTools(); } }));
+          l.appendChild(el('div', { class: 'li' }, [
+            el('span', { class: 'sto-icon ph', html: Z.icon('download', 26) }),
+            el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: t.name }), el('div', { class: 'li-sub', text: t.summary }),
+              el('div', { class: 'li-sub', text: 'From ' + t.publisher + ' \u00b7 ' + t.license + (status ? ' \u00b7 ' + status : '') })]),
+          ].concat(acts)));
+        });
+        page.appendChild(l);
+        if (busy) setTimeout(showTools, 1000);
+      }
+      function show() { if (tab === 'discover') discover(); else if (tab === 'tools') { loading(); showTools(); } else showInstalled(tab === 'updates'); }
       await refreshInstalled();
       show();
     },
