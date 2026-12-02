@@ -23,12 +23,25 @@
       return new Promise((resolve) => {
         const root = el('section', { id: 'setup', 'aria-label': 'Set up Zurbax OS' });
         const bg = el('div', { class: 'su-bg', 'aria-hidden': 'true' }, [el('i'), el('i'), el('i')]);
+        // Pixel-style floating cards around the greeting (decoration only)
+        const ic = (n, sz) => Z.icon(n, sz || 16);
+        const card = (cls, pos, d, r, kids) => { const c = el('div', { class: 'suc ' + cls, style: Object.assign({ '--d': d, '--r': (r || 0) + 'deg' }, pos) }, kids); return c; };
+        const cards = el('div', { class: 'su-cards', 'aria-hidden': 'true' }, [
+          card('con', { left: '5%', top: '9%', width: '170px' }, 0, -4, [el('div', { class: 'row' }, [el('b', { text: 'Alarm' })]), el('div', { class: 'big', text: '7:30' }), el('div', { class: 'row' }, [el('span', { text: 'Weekdays' }), el('div', { style: { flex: 1 } }), el('div', { class: 'tog' })])]),
+          card('', { left: '3%', top: '44%', width: '210px' }, 2, 3, [el('div', { class: 'row' }, [el('span', { class: 'pill', html: ic('music', 14) + 'Now playing' })]), el('b', { text: 'Golden Hour Drive' }), el('div', { class: 'bar' }), el('div', { class: 'play', html: ic('play', 22) })]),
+          card('blob', { left: '16%', bottom: '8%' }, 4, 0, [el('div', { class: 'big', style: { fontSize: '40px' }, text: '21°' })]),
+          card('', { right: '4%', top: '8%', width: '230px' }, 1, 3, [el('div', { class: 'bub', text: 'Did you try Zurbax yet? 👀' }), el('div', { class: 'bub me', text: 'Setting it up right now!' }), el('div', { class: 'bub', text: 'NICE 🎉' })]),
+          card('pri', { right: '6%', top: '46%', width: '150px' }, 3, -3, [el('b', { text: 'Focus' }), el('div', { class: 'big', text: '25:00' }), el('div', { class: 'row', html: ic('pause', 16) + '<span>Pause</span>' })]),
+          card('dial', { right: '18%', bottom: '7%' }, 5, 0, [el('i', { class: 'h' }), el('i', { class: 'm' }), el('b')]),
+          card('search', { left: '50%', bottom: '5%', marginLeft: '-130px' }, 6, 0, [el('span', { html: ic('search', 18) }), el('span', { text: 'Search apps and settings' }), el('span', { html: ic('sparkle', 18) })]),
+          card('ter', { left: '20%', top: '6%', width: '120px' }, 7, 6, [el('div', { html: ic('wifi', 22) }), el('b', { text: 'Tap to connect' })]),
+        ]);
         const bar = el('div', { class: 'su-progress' });
         const stage = el('div', { class: 'su-stage' });
         const back = el('button', { class: 'btn text', text: 'Back' });
         const skip = el('button', { class: 'btn text', text: 'Skip' });
         const next = el('button', { class: 'btn filled big', text: 'Next' });
-        root.append(bg, bar, stage, el('footer', { class: 'su-foot' }, [back, el('div', { class: 'spacer' }), skip, next]));
+        root.append(bg, cards, bar, stage, el('footer', { class: 'su-foot' }, [back, el('div', { class: 'spacer' }), skip, next]));
         document.body.appendChild(root);
         document.body.classList.add('in-setup');
 
@@ -142,6 +155,7 @@
           stage.appendChild(p); pages[n] = p;
           requestAnimationFrame(() => requestAnimationFrame(() => { p.classList.remove('from-right', 'from-left'); p.classList.add('now'); }));
           root.classList.toggle('no-foot', !!st.noFoot);
+          root.classList.toggle('at-hello', st.id === 'hello');
           skip.style.visibility = st.noSkip || st.noFoot ? 'hidden' : 'visible';
           back.style.visibility = n > 1 ? 'visible' : 'hidden';
           next.innerHTML = n === steps.length - 1 ? 'Start using Zurbax ' + Z.icon('forward', 20) : 'Next';

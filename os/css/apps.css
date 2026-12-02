@@ -241,12 +241,12 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 }
 
 /* ------------------------------------------------------------- first-run setup */
-#setup { position: fixed; inset: 0; z-index: 8900; display: flex; flex-direction: column; color: var(--on-surface); background: color-mix(in srgb, var(--surface) 72%, transparent); backdrop-filter: blur(28px) saturate(1.2); -webkit-backdrop-filter: blur(28px) saturate(1.2); overflow: hidden; animation: su-in var(--d-xl) var(--ease-emph) both; }
+#setup { position: fixed; inset: 0; z-index: 8900; display: flex; flex-direction: column; color: var(--on-surface); background: var(--surface); overflow: hidden; animation: su-in var(--d-xl) var(--ease-emph) both; }
 @keyframes su-in { from { transform: translateY(-40px); opacity: 0; } }
 #setup.leaving { animation: su-out calc(900ms * var(--speed)) var(--ease-out) forwards; pointer-events: none; }
 @keyframes su-out { to { transform: translateY(-100%); border-radius: 0 0 60px 60px; } }
 .su-bg { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
-.su-bg i { position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; opacity: .35; will-change: transform; background: radial-gradient(closest-side, var(--primary), transparent); }
+.su-bg i { display: none; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; opacity: .35; will-change: transform; background: radial-gradient(closest-side, var(--primary), transparent); }
 .su-bg i:nth-child(1) { left: -20vmax; top: -25vmax; animation: d1 26s ease-in-out infinite alternate; }
 .su-bg i:nth-child(2) { right: -25vmax; bottom: -30vmax; background: radial-gradient(closest-side, var(--tertiary), transparent); animation: d2 32s ease-in-out infinite alternate; }
 .su-bg i:nth-child(3) { left: 30vmax; top: 40vh; opacity: .18; animation: d3 38s ease-in-out infinite alternate; }
@@ -270,8 +270,8 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 .su-hello { position: relative; overflow: hidden; height: 1.25em; width: 100%; font-size: clamp(4rem, 12vw, 8.5rem); font-weight: 500; letter-spacing: -.03em; line-height: 1.1; font-variation-settings: 'ROND' 100; }
 .su-hello span { position: absolute; left: 0; right: 0; transition: transform calc(600ms * var(--speed)) var(--ease-emph), opacity calc(500ms * var(--speed)) var(--ease), filter calc(500ms * var(--speed)); }
 .su-hello span.in { animation: hello-in calc(700ms * var(--speed)) var(--ease-emph) both; }
-.su-hello span.out { transform: translateY(-50%) scale(.9); opacity: 0; filter: blur(8px); }
-@keyframes hello-in { from { transform: translateY(45%) scale(1.04); opacity: 0; filter: blur(8px); } }
+.su-hello span.out { transform: translateY(-50%) scale(.9); opacity: 0; }
+@keyframes hello-in { from { transform: translateY(45%) scale(1.04); opacity: 0; } }
 .su-go { margin-top: 20px; }
 .su-foot { display: flex; align-items: center; gap: 8px; padding: 16px 28px 26px; flex: none; transition: opacity var(--d-m); }
 #setup.no-foot .su-foot { opacity: 0; pointer-events: none; }
@@ -399,3 +399,36 @@ body.in-setup #dock, body.in-setup .hot, body.in-setup .bump { opacity: 0; point
 .sto-shots { display: flex; gap: 10px; overflow-x: auto; padding: 4px 0 14px; scroll-snap-type: x mandatory; }
 .sto-shots img { height: 260px; border-radius: 16px; scroll-snap-align: start; background: var(--sc2); }
 .sto-desc { max-width: 760px; line-height: 1.6; color: var(--on-surface); } .sto-desc p { margin: 0 0 10px; } .sto-desc ul { margin: 0 0 10px; padding-left: 22px; }
+
+/* ---- setup: floating Pixel-style cards (transform/opacity only = cheap) ---- */
+.su-cards { position: absolute; inset: 0; z-index: 0; pointer-events: none; transition: opacity var(--d-l) var(--ease), transform var(--d-xl) var(--ease-emph); }
+#setup:not(.at-hello) .su-cards { opacity: 0; transform: scale(1.06); }
+.su-stage { z-index: 1; }
+.suc { position: absolute; border-radius: 30px; background: var(--sc2); color: var(--on-surface); box-shadow: 0 10px 30px rgba(0,0,0,.18);
+  padding: 14px 16px; font-size: 12px; display: grid; gap: 8px; animation: suc-in calc(900ms * var(--speed)) var(--ease-emph) both, suc-float calc(7s * var(--speed) + 1s) ease-in-out infinite alternate;
+  animation-delay: calc(var(--d, 0) * 90ms * var(--speed)), calc(var(--d, 0) * -1.3s); will-change: transform; }
+@keyframes suc-in { from { opacity: 0; transform: translateY(40px) scale(.9) rotate(var(--r, 0deg)); } }
+@keyframes suc-float { from { transform: translateY(0) rotate(var(--r, 0deg)); } to { transform: translateY(-14px) rotate(var(--r, 0deg)); } }
+.suc.pri { background: var(--primary); color: var(--on-primary); }
+.suc.con { background: var(--primary-container); color: var(--on-primary-container); }
+.suc.ter { background: var(--tertiary-container); color: var(--on-tertiary-container); }
+.suc .big { font-size: 46px; line-height: .95; font-weight: 300; letter-spacing: -.02em; font-variation-settings: 'ROND' 100; }
+.suc .row { display: flex; align-items: center; gap: 8px; }
+.suc .pill { height: 26px; padding: 0 12px; border-radius: 13px; display: inline-flex; align-items: center; gap: 6px; background: var(--sc3); font-weight: 600; }
+.suc .tog { width: 34px; height: 20px; border-radius: 10px; background: currentColor; opacity: .9; position: relative; }
+.suc .tog::after { content: ''; position: absolute; top: 3px; right: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--primary-container); }
+.suc .bar { height: 6px; border-radius: 3px; background: color-mix(in srgb, currentColor 22%, transparent); position: relative; overflow: hidden; }
+.suc .bar::after { content: ''; position: absolute; inset: 0 55% 0 0; border-radius: 3px; background: currentColor; }
+.suc .play { width: 46px; height: 46px; border-radius: 16px; display: grid; place-items: center; background: var(--primary); color: var(--on-primary); justify-self: center; }
+.suc .bub { padding: 8px 12px; border-radius: 16px 16px 16px 4px; background: var(--sc3); max-width: 170px; }
+.suc .bub.me { justify-self: end; border-radius: 16px 16px 4px 16px; background: var(--primary-container); color: var(--on-primary-container); }
+.suc.blob { width: 132px; height: 132px; padding: 0; place-items: center; border-radius: 42% 58% 55% 45% / 48% 42% 58% 52%; background: var(--primary); color: var(--on-primary); }
+.suc.dial { width: 150px; height: 150px; padding: 0; border-radius: 50%; place-items: center; background: var(--sc3); }
+.suc.dial i { position: absolute; left: 50%; top: 50%; width: 6px; border-radius: 3px; background: var(--primary); transform-origin: 50% 100%; }
+.suc.dial i.h { height: 40px; margin: -40px 0 0 -3px; transform: rotate(-60deg); }
+.suc.dial i.m { height: 56px; margin: -56px 0 0 -3px; transform: rotate(120deg); background: var(--on-surface); width: 4px; margin-left: -2px; }
+.suc.dial b { width: 12px; height: 12px; border-radius: 50%; background: var(--primary); }
+.suc.search { flex-direction: row; display: flex; align-items: center; gap: 10px; border-radius: 26px; padding: 10px 16px; min-width: 230px; }
+.suc.search span { flex: 1; opacity: .7; white-space: nowrap; }
+.suc.search span:first-child, .suc.search span:last-child { flex: none; opacity: 1; display: grid; }
+@media (max-width: 900px), (max-height: 560px) { .su-cards { display: none; } }
