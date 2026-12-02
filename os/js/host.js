@@ -57,6 +57,12 @@
       open: (path) => api('fs/open', { path }),
       home: () => api('fs/home'),
     },
+    game: {
+      status: () => api('game/status'),
+      record: (on) => api('game/record', { on: !!on }),
+      screenshot: () => api('game/screenshot', {}),
+      set: (key, on) => api('game/set', { key, on: !!on }),
+    },
     mail: {
       account: () => api('mail/account'),
       setAccount: (a) => api('mail/account', a),
@@ -94,9 +100,20 @@
   // ------------------------------------------------------------ simulated
   const bootTime = Date.now();
   const simApps = [];
+  const simGame = { recording: false, since: 0, performance: false, fps: false };
   const sim = {
     real: false,
     mediaUrl: () => null,
+    game: {
+      async status() {
+        let pads = [];
+        try { pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean).map((g) => g.id); } catch (e) { /* */ }
+        return Object.assign({}, simGame, { controllers: pads, gpus: ['Browser'], software_render: false, games: [] });
+      },
+      async record(on) { simGame.recording = !!on; simGame.since = on ? Date.now() / 1000 : 0; return sim.game.status(); },
+      async screenshot() { throw new Error('Screenshots work on the installed Zurbax OS'); },
+      async set(key, on) { simGame[key] = !!on; return sim.game.status(); },
+    },
     async sysinfo() {
       const ua = navigator.userAgent;
       const mem = performance && performance.memory;

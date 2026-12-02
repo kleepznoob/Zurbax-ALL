@@ -91,12 +91,13 @@
     if (openOverlay === name) return hideOverlay();
     hideOverlay(true);
     openOverlay = name;
-    const el = { launcher: $('#launcher'), qs: $('#qs'), notifs: $('#notifs'), chat: $('#chat') }[name];
+    const el = { launcher: $('#launcher'), qs: $('#qs'), notifs: $('#notifs'), chat: $('#chat'), game: $('#game') }[name];
     if (name === 'qs') renderQS();
     if (name === 'notifs') renderNotifs();
     if (name === 'launcher') renderLauncher('');
     el.classList.add('open'); el.setAttribute('aria-hidden', 'false');
     if (name === 'chat') Z.chat.onShow();
+    if (name === 'game') Z.game.onShow();
     scrim.classList.toggle('soft', name !== 'launcher');
     scrim.classList.add('show');
     $('#dock-status').classList.toggle('open', name === 'qs');
@@ -110,8 +111,9 @@
   }
   function hideOverlay(quiet) {
     if (!openOverlay) return;
-    ['#launcher', '#qs', '#notifs', '#chat'].forEach((s) => { const e = $(s); e.classList.remove('open'); e.setAttribute('aria-hidden', 'true'); });
+    ['#launcher', '#qs', '#notifs', '#chat', '#game'].forEach((s) => { const e = $(s); e.classList.remove('open'); e.setAttribute('aria-hidden', 'true'); });
     if (openOverlay === 'chat') Z.chat.onHide();
+    if (openOverlay === 'game') Z.game.onHide();
     $('#dock-status').classList.remove('open'); $('#dock-clock').classList.remove('open');
     stopCC();
     scrim.classList.remove('show');
@@ -603,6 +605,7 @@
     const k = e.key.toLowerCase();
     const sup = e.metaKey;
     if (e.key === 'Escape') { if (openOverlay) { hideOverlay(); e.preventDefault(); } hideMenu(); return; }
+    if (!Z.host.real && (e.metaKey || (e.ctrlKey && e.altKey)) && e.key.toLowerCase() === 'g') { e.preventDefault(); showOverlay('game'); return; }
     if ((e.ctrlKey && k === ' ') || (sup && k === 's')) { e.preventDefault(); showOverlay('launcher'); }
     else if (e.ctrlKey && e.altKey && k === 't') { e.preventDefault(); Z.wm.open('terminal'); }
     else if (sup && k === 'l') { e.preventDefault(); lock(); }
@@ -705,7 +708,7 @@
           if (ev.type !== 'shell') continue;
           if (ev.cmd === 'lock') lock();
           else if (body.classList.contains('locked')) continue;
-          else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs') showOverlay(ev.cmd);
+          else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs' || ev.cmd === 'game') showOverlay(ev.cmd);
           else if (ev.cmd === 'power') showPower();
           else if (ev.cmd === 'files' || ev.cmd === 'settings') Z.wm.open(ev.cmd);
         }

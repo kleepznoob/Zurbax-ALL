@@ -308,6 +308,7 @@ def list_apps():
                 "icon": "/icon?path=" + urllib.parse.quote(icon) if icon else None,
                 "wmclass": e.get("StartupWMClass", aid), "keywords": e.get("Keywords", ""),
                 "terminal": e.get("Terminal") == "true",
+                "categories": e.get("Categories", ""),
             }
     return list(apps.values())
 
@@ -1380,6 +1381,144 @@ def mail_send(b):
     return {"ok": True}
 
 
+# ------------------------------------------------------------------ game menu (Super+G)
+import signal
+
+GAME_CFG = os.path.join(HOME, ".config", "zurbax", "game.json")
+_game = {"rec": None, "path": None, "start": 0}
+_game_lock = threading.Lock()
+
+
+def _game_cfg():
+    try:
+        with open(GAME_CFG) as f:
+            c = json.load(f)
+        return c if isinstance(c, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _game_save(c):
+    os.makedirs(os.path.dirname(GAME_CFG), exist_ok=True)
+    with open(GAME_CFG, "w") as f:
+        json.dump(c, f)
+
+
+def _controllers():
+    out, block = [], {}
+    try:
+        text = open("/proc/bus/input/devices").read()
+    except OSError:
+        return out
+    for chunk in text.split("\n\n"):
+        name = re.search(r'^N: Name="(.*)"$', chunk, re.M)
+        handlers = re.search(r"^H: Handlers=(.*)$", chunk, re.M)
+        if name and handlers and re.search(r"\bjs\d+", handlers.group(1)):
+            out.append(name.group(1))
+    return sorted(set(out))
+
+
+def _gpus():
+    names = []
+    for card in sorted(os.listdir("/sys/class/drm")) if os.path.isdir("/sys/class/drm") else []:
+        if not re.fullmatch(r"card\d+", card):
+            continue
+        drv = os.path.basename(os.path.realpath("/sys/class/drm/%s/device/driver" % card))
+        if drv and drv not in ("simple-framebuffer", "simpledrm"):
+            names.append(drv)
+    return names
+
+
+def game_status():
+    c = _game_cfg()
+    rec = _game["rec"]
+    recording = rec is not None and rec.poll() is None
+    games = [a for a in list_apps() if "Game" in a.get("categories", "").split(";")]
+    return {"recording": recording, "since": _game["start"] if recording else 0,
+            "performance": bool(c.get("performance")), "fps": bool(c.get("fps")),
+            "controllers": _controllers(), "gpus": _gpus(),
+            "software_render": os.environ.get("WLR_RENDERER") == "pixman",
+            "games": games}
+
+
+def game_record(on):
+    with _game_lock:
+        rec = _game["rec"]
+        if on:
+            if rec is not None and rec.poll() is None:
+                return game_status()
+            d = os.path.join(HOME, "Videos", "Zurbax Captures")
+            os.makedirs(d, exist_ok=True)
+            path = os.path.join(d, time.strftime("Recording %Y-%m-%d %H.%M.%S.mp4"))
+            try:
+                _game["rec"] = subprocess.Popen(
+                    ["wf-recorder", "-y", "-a", "-c", "libx264", "-p", "preset=veryfast", "-p", "crf=23", "-f", path],
+                    cwd=HOME, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+            except FileNotFoundError:
+                raise ApiError("The screen recorder is not installed", 500)
+            _game["path"], _game["start"] = path, time.time()
+        elif rec is not None:
+            if rec.poll() is None:
+                rec.send_signal(signal.SIGINT)
+                try:
+                    rec.wait(8)
+                except subprocess.TimeoutExpired:
+                    rec.kill()
+            _game["rec"] = None
+            push_event({"type": "notify", "title": "Recording saved", "body": os.path.basename(_game["path"] or "")})
+    return game_status()
+
+
+def game_screenshot():
+    d = os.path.join(HOME, "Pictures", "Screenshots")
+    os.makedirs(d, exist_ok=True)
+    out = os.path.join(d, time.strftime("Screenshot %Y-%m-%d %H.%M.%S.png"))
+    tmp = os.path.join(os.environ.get("XDG_RUNTIME_DIR", "/tmp"), "zurbax", "shot.mkv")
+    try:
+        os.remove(tmp)
+    except OSError:
+        pass
+    try:
+        p = subprocess.Popen(["wf-recorder", "-y", "-c", "libx264rgb", "-p", "preset=ultrafast", "-p", "qp=0", "-f", tmp],
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except FileNotFoundError:
+        raise ApiError("The screen recorder is not installed", 500)
+    time.sleep(0.9)
+    p.send_signal(signal.SIGINT)
+    try:
+        p.wait(5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+    r = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", tmp, "-frames:v", "1", out],
+                       stdin=subprocess.DEVNULL, capture_output=True, timeout=20)
+    if r.returncode != 0 or not os.path.exists(out):
+        raise ApiError("Couldn't take the screenshot", 500)
+    return {"path": out}
+
+
+def game_set(key, on):
+    c = _game_cfg()
+    if key == "performance":
+        r = subprocess.run(["sudo", "-n", "/usr/libexec/zurbax/zurbax-perf", "performance" if on else "balanced"],
+                           stdin=subprocess.DEVNULL, capture_output=True, timeout=15)
+        if r.returncode != 0:
+            raise ApiError("Couldn't change the performance mode", 500)
+    elif key == "fps":
+        # FPS counter inside games: MangoHud as a Flatpak Vulkan layer (Steam, Lutris... from Flathub)
+        if on:
+            spawn(["sh", "-c",
+                   "ref=$(flatpak remote-ls --user flathub --runtime --columns=ref 2>/dev/null | grep 'VulkanLayer.MangoHud' | sort -V | tail -1);"
+                   " [ -n \"$ref\" ] && flatpak install --user -y --noninteractive flathub \"$ref\";"
+                   " flatpak override --user --env=MANGOHUD=1"])
+        else:
+            spawn(["flatpak", "override", "--user", "--unset-env=MANGOHUD"])
+    else:
+        raise ApiError("bad setting")
+    c[key] = bool(on)
+    _game_save(c)
+    return game_status()
+
+
 # ------------------------------------------------------------------ HTTP
 
 def S(body, key, typ=str, default=None):
@@ -1400,6 +1539,7 @@ ROUTES_GET = {
     "store/status": lambda q: store_status((q.get("id") or [""])[0]),
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
+    "game/status": lambda q: game_status(),
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
@@ -1436,6 +1576,9 @@ ROUTES_POST = {
     "store/app": lambda b: store_app(S(b, "id")),
     "store/job": lambda b: store_job(S(b, "action"), S(b, "id") or ""),
     "store/launch": lambda b: store_launch(S(b, "id")),
+    "game/record": lambda b: game_record(bool(b.get("on"))),
+    "game/screenshot": lambda b: game_screenshot(),
+    "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),
 }
 MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".css": "text/css; charset=utf-8",
         ".woff2": "font/woff2", ".svg": "image/svg+xml", ".png": "image/png", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
@@ -1606,7 +1749,7 @@ def control_fifo():
     except OSError:
         pass
     os.mkfifo(path, 0o600)
-    allowed = {"launcher", "qs", "notifs", "lock", "power", "cycle", "files", "settings", "claude"}
+    allowed = {"launcher", "qs", "notifs", "lock", "power", "cycle", "files", "settings", "claude", "game"}
     while True:
         with open(path) as f:
             for line in f:

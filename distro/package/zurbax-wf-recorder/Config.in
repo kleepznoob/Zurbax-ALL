@@ -1,0 +1,12 @@
+config BR2_PACKAGE_ZURBAX_WF_RECORDER
+	bool "zurbax-wf-recorder"
+	depends on BR2_PACKAGE_WAYLAND
+	select BR2_PACKAGE_WAYLAND_PROTOCOLS
+	select BR2_PACKAGE_FFMPEG
+	select BR2_PACKAGE_FFMPEG_GPL
+	select BR2_PACKAGE_FFMPEG_SWSCALE
+	select BR2_PACKAGE_X264
+	select BR2_PACKAGE_LIBDRM
+	help
+	  wf-recorder: screen recording for wlroots compositors (sway).
+	  Used by the Zurbax game menu (Super+G) for recordings and screenshots.

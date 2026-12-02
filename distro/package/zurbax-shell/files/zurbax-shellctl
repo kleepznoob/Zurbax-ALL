@@ -1,10 +1,10 @@
 #!/bin/sh
-# zurbax-shellctl <launcher|qs|notifs|lock|power|cycle|files|settings|claude>
+# zurbax-shellctl <launcher|qs|notifs|lock|power|cycle|files|settings|claude|game>
 # Sends a command from a global keyboard shortcut to the Zurbax shell.
 f="$XDG_RUNTIME_DIR/zurbax/control"
 case "$1" in
-	launcher|qs|notifs|lock|power|cycle|files|settings|claude) ;;
-	*) echo "usage: zurbax-shellctl launcher|qs|notifs|lock|power|cycle|files|settings|claude" >&2; exit 2 ;;
+	launcher|qs|notifs|lock|power|cycle|files|settings|claude|game) ;;
+	*) echo "usage: zurbax-shellctl launcher|qs|notifs|lock|power|cycle|files|settings|claude|game" >&2; exit 2 ;;
 esac
 [ -p "$f" ] || { echo "zurbax-shellctl: shell is not running" >&2; exit 1; }
 # Do not block forever if hostd is gone.
