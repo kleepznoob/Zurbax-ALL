@@ -646,7 +646,6 @@
   const bumps = {
     'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
     'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
-    'bump-right': { label: Z.icon('game', 18) + '<span>Games</span>', open: () => showOverlay('game') },
     'bump-chat': { label: Z.icon('chat', 22), open: () => Z.chat.open() },
   };
   const bumpTimers = {};

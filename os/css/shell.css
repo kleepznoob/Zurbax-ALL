@@ -196,7 +196,7 @@ body.locked .hot, body.locked .bump { display: none; }
 .bump.show { opacity: 1; pointer-events: auto; }
 .bump-in { display: flex; align-items: center; gap: 8px; font-size: .78rem; font-weight: 600; opacity: 0; transition: opacity var(--d-s) var(--ease) calc(80ms * var(--speed)); white-space: nowrap; }
 .bump.show .bump-in { opacity: .95; }
-.bump::before, .bump::after, .cc::before, .cc::after, #game::before, #game::after { content: ''; position: absolute; width: var(--pf); height: var(--pf); pointer-events: none; }
+.bump::before, .bump::after, .cc::before, .cc::after { content: ''; position: absolute; width: var(--pf); height: var(--pf); pointer-events: none; }
 .bump-top { top: 0; left: 50%; width: 240px; height: 40px; border-radius: 0 0 24px 24px; transform: translateX(-50%) scale(.4, 0); transform-origin: 50% 0; }
 .bump-top.show { transform: translateX(-50%) scale(1); }
 .bump-top::before, .cc::before { top: 0; left: calc(-1 * var(--pf)); background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
@@ -208,8 +208,8 @@ body.locked .hot, body.locked .bump { display: none; }
 .bump-right { right: 0; top: 50%; width: 40px; height: 190px; border-radius: 22px 0 0 22px; transform: translateY(-50%) scale(0, .4); transform-origin: 100% 50%; }
 .bump-right.show { transform: translateY(-50%) scale(1); }
 .bump-right .bump-in { writing-mode: vertical-rl; }
-.bump-right::before, #game::before { right: 0; top: calc(-1 * var(--pf)); background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 0 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 0 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
-.bump-right::after, #game::after { right: 0; bottom: calc(-1 * var(--pf)); background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.bump-right::before { right: 0; top: calc(-1 * var(--pf)); background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 0 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 0 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
+.bump-right::after { right: 0; bottom: calc(-1 * var(--pf)); background: var(--panel); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10' preserveAspectRatio='none'%3E%3Cpath fill-rule='evenodd' d='M0 0H10V10H0Z M0 10 m-10 0a10 10 0 1 0 20 0a10 10 0 1 0 -20 0Z'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; }
 .bump:active { filter: brightness(1.4); }
 
 /* -------------------------------------- control center (attached to the top) */
@@ -237,15 +237,15 @@ body.locked .hot, body.locked .bump { display: none; }
 .cc .tile, .cc .slider-row { background: var(--sc2); }
 @media (max-width: 760px) { .cc-grid { grid-template-columns: 1fr; } }
 
-/* ------------------------------ game menu (attached to the right edge, Super+G) */
+/* ------------------------------------------ game menu (floating, Super+G only) */
 #game {
-  position: fixed; z-index: 7050; top: 50%; right: 0; width: min(1060px, calc(100vw - var(--bar-w) - 60px));
-  max-height: calc(100vh - 2 * var(--pf) - 24px); border-radius: 34px 0 0 34px; display: flex; flex-direction: column;
-  padding: 14px 16px 18px 18px; background: var(--panel);
-  transform: translate3d(0, -50%, 0) scale(.09, .3); transform-origin: 100% 50%; opacity: 0; visibility: hidden;
+  position: fixed; z-index: 7050; top: 50%; left: 50%; width: min(1060px, calc(100vw - 48px));
+  max-height: calc(100vh - 48px); border-radius: 34px; display: flex; flex-direction: column;
+  padding: 14px 16px 18px 18px; background: var(--panel); box-shadow: 0 24px 80px rgba(0,0,0,.55), 0 0 0 1px color-mix(in srgb, var(--on-surface) 8%, transparent);
+  transform: translate3d(-50%, -50%, 0) scale(.92); opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
-#game.open { transform: translate3d(0, -50%, 0); opacity: 1; visibility: visible; transition: transform var(--d-l) var(--ease-emph), opacity var(--d-xs) var(--ease); }
+#game.open { transform: translate3d(-50%, -50%, 0); opacity: 1; visibility: visible; transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease); }
 
 /* --------------------------------------------------------------- app icon */
 .app-icon {

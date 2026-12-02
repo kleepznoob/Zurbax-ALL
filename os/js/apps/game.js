@@ -68,7 +68,7 @@
     panel.append(
       el('header', { class: 'gm-head' }, [
         el('span', { class: 'gm-logo', html: Z.icon('game', 22) }),
-        el('div', {}, [el('b', { text: 'Game menu' }), el('small', { text: 'Super + G or the right edge of the screen' })]),
+        el('div', {}, [el('b', { text: 'Game menu' }), el('small', { text: 'Press Super + G to open or close' })]),
         el('div', { class: 'ch-fill' }),
         el('button', { class: 'icon-btn', 'aria-label': 'Close', title: 'Close', html: Z.icon('close', 20), onclick: () => Z.shell.hideOverlay() }),
       ]),
@@ -127,5 +127,5 @@
     onHide() { clearInterval(timer); },
     toggle() { Z.shell.showOverlay('game'); },
   };
-  Z.registerApp({ id: 'game', name: 'Game menu', icon: 'game', hue: 45, keywords: 'gaming fps record capture controller performance', panel: () => Z.shell.showOverlay('game') });
+  Z.registerApp({ id: 'game', name: 'Game menu', hidden: true, icon: 'game', hue: 45, keywords: 'gaming fps record capture controller performance', panel: () => Z.shell.showOverlay('game') });
 })();

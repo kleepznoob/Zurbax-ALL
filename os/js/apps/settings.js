@@ -372,7 +372,7 @@
       const st = await Z.host.game.status().catch(() => ({ controllers: [] }));
       p.append(
         list([
-          infoRow('Open the game menu', 'Super + G · capture, performance, FPS counters', 'game', () => Z.shell.showOverlay('game')),
+          infoRow('Game menu', 'Press Super + G in any game · capture, performance, FPS counters', 'game'),
           realSwitch('Performance mode', 'Full CPU and GPU clocks while you play', st.performance, async (on) => Z.host.game.set('performance', on)),
           realSwitch('FPS counter in games', 'MangoHud for Flathub games such as Steam', st.fps, async (on) => Z.host.game.set('fps', on)),
           infoRow('Get games', 'Steam, Lutris, Heroic, emulators and more from the store', 'store', () => Z.wm.open('store')),

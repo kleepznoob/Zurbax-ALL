@@ -249,7 +249,6 @@
         ]));
         rows.push(el('div', { class: 'cr-set' }, [
           el('div', {}, [el('b', { text: 'Performance' }), el('small', { text: 'New installations use tuned Java settings (G1 garbage collector). Turn on Performance mode from the game menu (Super + G) while playing.' })]),
-          el('button', { class: 'btn text', text: 'Game menu', onclick: () => Z.shell.showOverlay('game') }),
         ]));
         main.append(el('div', { class: 'cr-sets' }, rows), el('p', { class: 'muted cr-legal', text: 'Minecraft is a trademark of Mojang/Microsoft. Zurbax Craft is not affiliated with them; you need your own copy of the game.' }));
       }
