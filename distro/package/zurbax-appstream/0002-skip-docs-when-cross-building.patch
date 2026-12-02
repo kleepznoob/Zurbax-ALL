@@ -1,0 +1,17 @@
+From: Zurbax OS
+Subject: skip the docs (man pages) when cross-building
+
+--- a/meson.build	2025-08-14 14:54:47.000000000 +0000
++++ b/meson.build	2026-12-02 00:26:54.437361047 +0000
+@@ -226,7 +226,10 @@
+ subdir('po/')
+ subdir('data/')
+ subdir('contrib/')
+-subdir('docs/')
++# Zurbax OS: no man pages in cross builds (needs DocBook XSL on the build host)
++if not meson.is_cross_build()
++    subdir('docs/')
++endif
+ subdir('tests/')
+ if get_option('qt')
+     subdir('qt/')
