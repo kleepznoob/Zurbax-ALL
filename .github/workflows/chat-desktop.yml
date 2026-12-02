@@ -4,6 +4,8 @@ name: Build Zurbax Chat desktop apps
 
 on:
   push:
+    branches-ignore:
+      - iso-release
     paths:
       - "chat/**"
       - "chat-desktop/**"
