@@ -92,7 +92,7 @@ BR2_TARGET_GRUB2_I386_PC=y
 BR2_TARGET_GRUB2_X86_64_EFI=y
 BR2_TARGET_GRUB2_BUILTIN_MODULES_PC="boot linux ext2 fat iso9660 part_msdos part_gpt normal biosdisk search search_label search_fs_file configfile echo test all_video gfxterm png"
 BR2_TARGET_GRUB2_BUILTIN_CONFIG_PC="$(BR2_EXTERNAL_ZURBAX_PATH)/board/zurbax/grub-builtin.cfg"
-BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI="boot linux ext2 fat iso9660 part_msdos part_gpt normal efi_gop search search_label search_fs_file configfile echo test all_video gfxterm png"
+BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI="tpm boot linux ext2 fat iso9660 part_msdos part_gpt normal efi_gop search search_label search_fs_file configfile echo test all_video gfxterm png"
 BR2_TARGET_GRUB2_BUILTIN_CONFIG_EFI="$(BR2_EXTERNAL_ZURBAX_PATH)/board/zurbax/grub-builtin.cfg"
 BR2_TARGET_GRUB2_INSTALL_TOOLS=y
 # ---------------------------------------------------------------- base userland

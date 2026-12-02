@@ -16,7 +16,7 @@ define ZURBAX_TOOLS_BUILD_CMDS
 endef
 
 define ZURBAX_TOOLS_INSTALL_TARGET_CMDS
-	for f in zurbax zfetch zpkg zbridge; do \
+	for f in zurbax zfetch zpkg zbridge zurbax-anticheat-check; do \
 		$(INSTALL) -D -m 0755 $(@D)/files/$$f $(TARGET_DIR)/usr/bin/$$f || exit 1; \
 	done
 	$(INSTALL) -D -m 0644 $(@D)/files/zfetch-logo.ans $(TARGET_DIR)/usr/share/zurbax/zfetch-logo.ans

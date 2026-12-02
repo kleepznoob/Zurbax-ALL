@@ -7,7 +7,7 @@
 name: Publish Zurbax OS ISO
 on:
   push:
-    branches: [iso-release]
+    branches: [iso-release, "iso-release-*"]
   workflow_dispatch:
 permissions:
   contents: write

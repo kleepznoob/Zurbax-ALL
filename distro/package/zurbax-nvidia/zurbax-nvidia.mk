@@ -28,6 +28,12 @@ endef
 define ZURBAX_NVIDIA_INSTALL_TARGET_CMDS
 	$(ZURBAX_NVIDIA_PKGDIR)/install.sh $(@D) $(TARGET_DIR) $(LINUX_VERSION_PROBED) \
 		$(ZURBAX_NVIDIA_VERSION) $(TARGET_CROSS)readelf $(ZURBAX_NVIDIA_PKGDIR)
+	# The kernel only loads signed modules: sign NVIDIA's with this build's kernel key
+	for m in $(TARGET_DIR)/lib/modules/$(LINUX_VERSION_PROBED)/extra/nvidia*.ko; do \
+		$(TARGET_CROSS)strip --strip-debug $$m && \
+		$(LINUX_DIR)/scripts/sign-file sha512 $(LINUX_DIR)/certs/signing_key.pem \
+			$(LINUX_DIR)/certs/signing_key.x509 $$m || exit 1; \
+	done
 endef
 
 $(eval $(generic-package))

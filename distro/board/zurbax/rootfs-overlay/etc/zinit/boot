@@ -4,6 +4,8 @@ export PATH=/usr/sbin:/usr/bin
 dmesg -n 3 2>/dev/null
 mount -o remount,rw / 2>/dev/null
 [ -f /etc/hostname ] && hostname -F /etc/hostname
+# kernel security info (lockdown, LSMs, TPM event log) for zurbax-anticheat-check
+grep -q " /sys/kernel/security " /proc/mounts || mount -t securityfs securityfs /sys/kernel/security 2>/dev/null
 
 # devices + drivers
 for u in /usr/sbin/udevd /usr/lib/udev/udevd /sbin/udevd; do [ -x "$u" ] && { "$u" --daemon --resolve-names=never; break; }; done
