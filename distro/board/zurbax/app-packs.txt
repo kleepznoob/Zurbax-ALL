@@ -23,6 +23,8 @@ org.libretro.RetroArch
 org.prismlauncher.PrismLauncher
 
 # Developer
-com.visualstudio.code
+# VS Code itself downloads Microsoft files at install time (not possible during the
+# image build); VSCodium is the same editor built from its open-source code.
+com.vscodium.codium
 io.github.shiftey.Desktop
 org.gnome.meld
