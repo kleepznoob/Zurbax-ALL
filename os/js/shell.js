@@ -643,7 +643,7 @@
     'bump-top': { label: Z.icon('pulse', 16) + Z.icon('wifi', 16) + '<span>Control center</span>', open: () => showOverlay('qs') },
     'bump-corner': { label: Z.icon('apps', 22), open: () => showOverlay('launcher') },
     'bump-right': { label: Z.icon('sparkle', 16) + '<span>Claude</span>', open: () => toggleSide() },
-    'bump-chat': { label: Z.icon('chat', 16) + '<span>Chat</span>', open: () => Z.chat.open() },
+    'bump-chat': { label: Z.icon('chat', 22), open: () => Z.chat.open() },
   };
   const bumpTimers = {};
   function showBump(id) { clearTimeout(bumpTimers[id]); $('#' + id).classList.add('show'); }

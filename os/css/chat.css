@@ -1,13 +1,14 @@
 /* Zurbax OS - Zurbax Chat, Mail and the account form. */
 
 /* ------------------------------------------------ top-right notch + pip */
-.hot-chat { top: 0; right: 70px; width: 200px; height: 6px; }
-.bump-chat { top: 0; right: 80px; width: 150px; height: 40px; border-radius: 0 0 22px 22px; transform: translateY(-100%) scaleX(.4); transform-origin: 50% 0; }
+/* a quarter-circle bump that grows out of the top-right corner */
+.hot-chat { top: 0; right: 0; width: 14px; height: 14px; }
+.bump-chat { top: 0; right: 0; width: 74px; height: 74px; border-radius: 0 0 0 74px; transform: translate(100%, -100%); transform-origin: 100% 0; }
 .bump-chat.show { transform: none; }
-.bump-chat::before { top: 0; left: calc(-1 * var(--pf)); background: radial-gradient(circle at 0 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
-.bump-chat::after { top: 0; right: calc(-1 * var(--pf)); background: radial-gradient(circle at 100% 100%, transparent calc(var(--pf) - .5px), var(--panel) var(--pf)); }
-/* a thin yellow line at the notch when something new arrived */
-.chat-pip { position: fixed; z-index: 6250; top: 0; right: 125px; width: 60px; height: 4px; border-radius: 0 0 4px 4px; background: var(--primary); pointer-events: none; transform: scaleX(0); transition: transform var(--d-l) var(--ease-spring); }
+.bump-chat .bump-in { margin: 0 0 18px 18px; }
+.bump-chat .bump-in span { display: none; }
+.bump-chat::before, .bump-chat::after { display: none; }
+.chat-pip { position: fixed; z-index: 6250; top: 6px; right: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--primary); pointer-events: none; transform: scaleX(0); transition: transform var(--d-l) var(--ease-spring); }
 .chat-pip.show { transform: none; animation: chatPip calc(2.4s * var(--speed)) var(--ease) infinite; }
 @keyframes chatPip { 50% { opacity: .45; } }
 body.locked .chat-pip { display: none; }
@@ -17,7 +18,7 @@ body.locked .chat-pip { display: none; }
   position: fixed; z-index: 7000; top: 0; right: 0;
   width: min(980px, calc(100vw - var(--bar-w) - 56px)); height: min(620px, calc(100vh - 36px));
   border-radius: 0 0 0 34px; background: var(--panel); color: var(--on-surface);
-  transform-origin: calc(100% - 155px) 0; transform: scale(.12, .05); opacity: 0; visibility: hidden;
+  transform-origin: 100% 0; transform: scale(.12, .05); opacity: 0; visibility: hidden;
   transition: transform var(--d-l) var(--ease-emph), opacity var(--d-s) var(--ease), visibility 0s linear var(--d-l);
 }
 #chat.open { transform: none; opacity: 1; visibility: visible; transition: transform var(--d-xl) var(--ease-spring), opacity var(--d-xs) var(--ease); }
