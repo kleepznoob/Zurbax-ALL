@@ -31,6 +31,9 @@ while :; do
 	firefox --kiosk --no-remote --new-instance --profile "$P" "http://127.0.0.1:7777/" >/dev/null 2>&1 &
 	pid=$!
 	echo "$pid" >"$RUN/shell.pid"
+	# Register the layout for this exact process before its window appears, so
+	# it opens full screen instead of flashing up as a floating window first.
+	swaymsg "for_window [pid=$pid] floating disable, border none, fullscreen disable, focus" >/dev/null 2>&1
 	# make the shell window fill the screen as soon as it appears
 	for i in $(seq 1 300); do
 		kill -0 "$pid" 2>/dev/null || break

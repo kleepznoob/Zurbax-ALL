@@ -44,3 +44,10 @@ user_pref("trailhead.firstrun.didSeeAboutWelcome", true);
 // Tell pages the system is dark (the shell follows it when set to "auto").
 user_pref("layout.css.prefers-color-scheme.content-override", 0);
 user_pref("ui.systemUsesDarkTheme", 1);
+
+// No white or grey flash while the shell page loads: paint the window in the
+// desktop colour from the first frame.
+user_pref("browser.display.background_color", "#12121a");
+user_pref("browser.display.background_color.dark", "#12121a");
+user_pref("browser.startup.blankWindow", false);
+user_pref("browser.startup.preXulSkeletonUI", false);
