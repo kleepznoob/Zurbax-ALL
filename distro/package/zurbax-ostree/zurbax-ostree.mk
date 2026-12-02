@@ -15,7 +15,7 @@ ZURBAX_OSTREE_CONF_OPTS = \
 	--with-curl --without-soup --without-soup3 --with-gpgme \
 	--with-crypto=openssl --without-composefs --without-libsystemd \
 	--without-selinux --without-smack --without-avahi --without-dracut \
-	--without-mkinitcpio --disable-gtk-doc --disable-man --disable-introspection \
+	--without-mkinitcpio --disable-gtk-doc --disable-man --disable-introspection --disable-rofiles-fuse \
 	--disable-rust --disable-glibtest
 
 $(eval $(autotools-package))
