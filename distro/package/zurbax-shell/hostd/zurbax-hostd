@@ -390,23 +390,91 @@ def walk(node, ws=None, out=None):
         props = node.get("window_properties") or {}
         app_id = node.get("app_id") or props.get("class") or ""
         if app_id != SHELL_APP_ID and node.get("pid") != shell_pid() and not (node.get("name") or "").startswith("Zurbax Shell"):
+            icon, name = window_app(app_id, props.get("class", ""))
             out.append({
                 "id": node["id"], "app_id": app_id, "class": props.get("class", ""), "pid": node.get("pid"),
                 "title": node.get("name") or app_id, "focused": bool(node.get("focused")),
                 "hidden": ws == "__i3_scratch", "rect": node.get("rect"), "mem": proc_mem(node["pid"]),
+                "icon": icon, "name": name or app_id,
+                "visible": bool(node.get("visible")), "floating": node.get("type") == "floating_con",
+                "fullscreen": bool(node.get("fullscreen_mode")),
+                # the app draws its own title bar (GTK, frameless X11 apps): the shell adds none
+                "csd": node.get("border") == "csd" or own_titlebar(node["pid"]),
             })
     return out
 
 
+_win_app_cache = {}
+
+
+def window_app(app_id, cls):
+    """Icon URL and app name for a window, from the .desktop file whose id or
+    StartupWMClass matches the window's app id / X11 class (flatpak ids too)."""
+    key = (app_id or "", cls or "")
+    hit = _win_app_cache.get(key)
+    if hit and (hit[0] or time.time() - hit[2] < 30):   # look again for apps installed meanwhile
+        return hit[0], hit[1]
+    want = {k.lower() for k in key if k}
+    icon = name = None
+    if want:
+        for a in list_apps():
+            ids = {a["id"].lower(), (a.get("wmclass") or "").lower()}
+            if want & ids:
+                icon, name = a["icon"], a["name"]
+                break
+        if not icon:
+            # apps without a matching .desktop file (foot, Xwayland games): a theme icon of that name
+            for k in key:
+                p = k and (find_icon(k) or find_icon(k.lower()))
+                if p:
+                    icon = "/icon?path=" + urllib.parse.quote(p)
+                    break
+    _win_app_cache[key] = (icon, name, time.time())
+    return icon, name
+
+
+_csd_cache = {}
+CSD_LIBS = (b"/libgtk-4.so", b"/libadwaita-1.so")
+
+
+def own_titlebar(pid):
+    """GTK 4 / libadwaita apps always draw their own title bar on Wayland (and
+    sway can't tell). Checked once per process from its loaded libraries."""
+    try:
+        st = os.stat("/proc/%d" % pid).st_ctime
+    except OSError:
+        return False
+    hit = _csd_cache.get(pid)
+    if hit and hit[0] == st:
+        return hit[1]
+    try:
+        with open("/proc/%d/maps" % pid, "rb") as f:
+            maps = f.read(8 * 1024 * 1024)
+        csd = any(lib in maps for lib in CSD_LIBS)
+    except OSError:
+        csd = True   # can't look inside (sandbox): safer not to add a second title bar
+    if len(_csd_cache) > 200:
+        _csd_cache.clear()
+    _csd_cache[pid] = (st, csd)
+    return csd
+
+
+_last_windows = []
+
+
 def windows():
+    """Open app windows. If sway doesn't answer in time (busy machine), the last
+    list: an empty one makes the taskbar think apps closed and start them again."""
+    global _last_windows
     try:
         tree = json.loads(sway("-t", "get_tree", "-r"))
     except (ApiError, ValueError):
-        return []
-    return walk(tree)
+        return list(_last_windows)
+    _last_windows = walk(tree)
+    return list(_last_windows)
 
 
-def win_action(action, con_id):
+def win_action(action, con_id, geom=None):
     if not isinstance(con_id, int):
         raise ApiError("bad window id")
     w = next((x for x in windows() if x["id"] == con_id), None)
@@ -423,6 +491,17 @@ def win_action(action, con_id):
         sway(sel, "kill")
     elif action == "end":
         end_task(w["pid"])
+    elif action == "geom":
+        # move / resize from the shell's title bar (drag, maximize, restore)
+        try:
+            x, y = int(geom["x"]), int(geom["y"])
+            ww, hh = (int(geom["w"]), int(geom["h"])) if "w" in geom else (None, None)
+        except (TypeError, KeyError, ValueError):
+            raise ApiError("bad geometry")
+        cmd = "move absolute position %d %d" % (x, y)
+        if ww is not None:
+            cmd = "resize set %d %d, %s" % (max(ww, 120), max(hh, 80), cmd)
+        sway(sel, cmd)
     else:
         raise ApiError("bad action")
     return {"ok": True}
@@ -1629,7 +1708,7 @@ def store_status(app_id):
     if code is not None:
         res["ok"] = code == 0
         if code == 0 and job["action"] in ("install", "uninstall"):
-            _icon_cache.clear()
+            _icon_cache.clear(); _win_app_cache.clear()
             push_event({"type": "apps"})
     return res
 
@@ -2596,7 +2675,7 @@ ROUTES_GET = {
 }
 ROUTES_POST = {
     "launch": lambda b: launch(S(b, "id"), b.get("args") or []),
-    "win": lambda b: win_action(S(b, "action"), b.get("id")),
+    "win": lambda b: win_action(S(b, "action"), b.get("id"), b.get("geom") if isinstance(b.get("geom"), dict) else {}),
     "win/yield": lambda b: win_yield(b.get("rect") or {}),
     "overlay": lambda b: hide_all(bool(b.get("on"))),
     "lock": lambda b: hide_all(bool(b.get("on"))),

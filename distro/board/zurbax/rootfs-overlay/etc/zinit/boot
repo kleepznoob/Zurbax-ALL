@@ -25,6 +25,23 @@ for d in /sys/bus/pci/devices/*; do
 done
 if [ $nv_new = 1 ] && modprobe nvidia_drm 2>/dev/null; then
 	modprobe nvidia_uvm 2>/dev/null
+	# The NVIDIA driver doesn't create its device files itself (other systems use
+	# nvidia-modprobe for this). Without them OpenGL, Vulkan and CUDA can't reach
+	# the GPU: apps fall back to software or fail ("no supported graphics device").
+	[ -e /dev/nvidiactl ] || mknod -m 0666 /dev/nvidiactl c 195 255
+	[ -e /dev/nvidia-modeset ] || mknod -m 0666 /dev/nvidia-modeset c 195 254
+	i=0
+	for d in /sys/bus/pci/devices/*; do
+		[ "$(cat "$d/vendor" 2>/dev/null)" = 0x10de ] || continue
+		case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+		[ -e /dev/nvidia$i ] || mknod -m 0666 /dev/nvidia$i c 195 $i
+		i=$((i + 1))
+	done
+	uvm=$(awk '$2 == "nvidia-uvm" { print $1 }' /proc/devices)
+	if [ -n "$uvm" ]; then
+		[ -e /dev/nvidia-uvm ] || mknod -m 0666 /dev/nvidia-uvm c "$uvm" 0
+		[ -e /dev/nvidia-uvm-tools ] || mknod -m 0666 /dev/nvidia-uvm-tools c "$uvm" 1
+	fi
 	echo nvidia >/run/zurbax/gpu-driver
 	# Flatpak games need NVIDIA's matching graphics add-on: fetch it once online
 	[ -x /usr/libexec/zurbax/zurbax-flatpak-gpu ] && (setsid /usr/libexec/zurbax/zurbax-flatpak-gpu </dev/null >/dev/null 2>&1 &)

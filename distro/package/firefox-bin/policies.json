@@ -7,6 +7,10 @@
       "widget.use-xdg-desktop-portal.file-picker": {
         "Value": 0,
         "Status": "default"
+      },
+      "browser.tabs.inTitlebar": {
+        "Value": 0,
+        "Status": "default"
       }
     },
     "SkipTermsOfUse": true,

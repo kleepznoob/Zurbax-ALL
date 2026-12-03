@@ -34,7 +34,7 @@
     windows: () => api('windows'),
     drives: () => api('drives'),
     drive: (action, dev) => api('drives/action', { action, dev }),
-    win: (action, id) => api('win', { action, id }),
+    win: (action, id, geom) => api('win', { action, id, geom }),
     yieldTo: (rect) => api('win/yield', { rect }).catch(() => {}),
     overlay: (on) => api('overlay', { on: !!on }).catch(() => {}),
     power: (action) => api('power', { action }),

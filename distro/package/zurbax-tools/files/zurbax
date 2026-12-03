@@ -36,6 +36,15 @@ doctor() {
 	row() { out+="$1"$'\t'"$2"$'\t'"$3"$'\n'; }
 	if [ -n "${WAYLAND_DISPLAY:-}" ]; then row "Display & animations" 1 "Wayland session running"; else row "Display & animations" 0 "not in a graphical session"; fi
 	if ls /dev/dri/renderD* >/dev/null 2>&1; then row "Graphics acceleration" 1 "GPU driver loaded"; else row "Graphics acceleration" 0 "software rendering (slower)"; fi
+	if [ "$(cat /run/zurbax/gpu-driver 2>/dev/null)" = nvidia ]; then
+		if [ -c /dev/nvidiactl ] && [ -c /dev/nvidia0 ]; then row "NVIDIA driver" 1 "$(cat /sys/module/nvidia/version 2>/dev/null)"; else row "NVIDIA driver" 0 "device files missing: games can't use the GPU"; fi
+		v=$(tr . - </sys/module/nvidia/version 2>/dev/null)
+		if flatpak info --system "org.freedesktop.Platform.GL.nvidia-$v" >/dev/null 2>&1 || flatpak info --user "org.freedesktop.Platform.GL.nvidia-$v" >/dev/null 2>&1; then
+			row "NVIDIA for Flatpak apps" 1 "installed"
+		else
+			row "NVIDIA for Flatpak apps" 0 "not yet: connect to the internet, it downloads by itself"
+		fi
+	fi
 	if pidof pipewire >/dev/null 2>&1; then row "Sound (PipeWire)" 1 "running"; else row "Sound (PipeWire)" 0 "not running"; fi
 	if ip route 2>/dev/null | grep -q '^default'; then row "Internet" 1 "connected"; else row "Internet" 0 "no network connection"; fi
 	local free; free=$(df -P "$HOME" | awk 'NR==2{print $4}')
