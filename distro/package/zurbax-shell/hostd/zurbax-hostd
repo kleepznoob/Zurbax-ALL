@@ -489,6 +489,52 @@ def win_yield(rect):
     return {"ok": True, "minimized": moved}
 
 
+def shell_layout_watch():
+    """Firefox's kiosk mode makes the shell window ask for fullscreen, sometimes
+    long after it opened. A fullscreen window covers sway's floating windows, so
+    every app (Firefox, the terminal, games) would open hidden behind the desktop.
+    Watch sway's window events and put the shell back to a normal tiled window."""
+    def fix():
+        try:
+            sway(shell_sel(), "fullscreen", "disable")
+        except ApiError:
+            pass
+
+    def is_shell(con):
+        p = shell_pid()
+        return bool(con) and ((p and con.get("pid") == p) or con.get("app_id") == SHELL_APP_ID)
+
+    while True:
+        try:
+            for n in walk_all(json.loads(sway("-t", "get_tree", "-r"))):
+                if is_shell(n) and n.get("fullscreen_mode"):
+                    fix()
+        except (ApiError, ValueError):
+            pass
+        try:
+            p = subprocess.Popen(["swaymsg", "-r", "-t", "subscribe", "-m", '["window"]'], stdout=subprocess.PIPE,
+                                 stderr=subprocess.DEVNULL, text=True)
+        except OSError:
+            time.sleep(10)
+            continue
+        for line in p.stdout:
+            try:
+                ev = json.loads(line)
+            except ValueError:
+                continue
+            con = ev.get("container") or {}
+            if ev.get("change") in ("fullscreen_mode", "new", "focus") and is_shell(con) and con.get("fullscreen_mode"):
+                fix()
+        p.wait()
+        time.sleep(2)  # sway restarted or isn't up yet
+
+
+def walk_all(node):
+    yield node
+    for c in node.get("nodes", []) + node.get("floating_nodes", []):
+        yield from walk_all(c)
+
+
 def hide_all(on):
     """Overlay/lock: temporarily move native windows away, then bring them back."""
     with _overlay_lock:
@@ -2841,6 +2887,7 @@ def main():
         f.write(TOKEN)
     threading.Thread(target=control_fifo, daemon=True).start()
     threading.Thread(target=drives_watch, daemon=True).start()
+    threading.Thread(target=shell_layout_watch, daemon=True).start()
     cpu_percent()
     srv = Server(("127.0.0.1", PORT), Handler)
     srv.serve_forever()
