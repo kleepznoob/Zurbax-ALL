@@ -586,6 +586,14 @@
   Z.showPower = showPower;
 
   // Small yes/no dialog (resolves true/false).
+  // App windows (Firefox, games...) always sit above the desktop page: move the ones
+  // covering a dialog out of the way (they stay in the taskbar), like Zurbax windows do.
+  function yieldDialog(wrap) {
+    const d = wrap.querySelector('.dialog');
+    if (!d || !Z.host.real || !Z.host.yieldTo) return;
+    const r = d.getBoundingClientRect(), m = 24;
+    Z.host.yieldTo({ x: r.left - m, y: r.top - m, w: r.width + 2 * m, h: r.height + 2 * m });
+  }
   Z.confirmDialog = function (title, text, okLabel) {
     return new Promise((resolve) => {
       const wrap = Z.el('section', { class: 'dialog-wrap confirm', role: 'presentation' });
@@ -599,7 +607,7 @@
       wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) done(false); });
       document.addEventListener('keydown', key, true);
       document.body.appendChild(wrap);
-      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); });
+      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); yieldDialog(wrap); });
     });
   };
 
@@ -630,7 +638,7 @@
       wrap.addEventListener('pointerdown', (e) => { if (e.target === wrap) done(null); });
       document.addEventListener('keydown', key, true);
       document.body.appendChild(wrap);
-      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); });
+      requestAnimationFrame(() => { wrap.classList.add('open'); ok.focus(); yieldDialog(wrap); });
     });
   };
 

@@ -60,10 +60,16 @@
       if (Z.host.real) {
         const box = el('div', { class: 'list' });
         win.body.appendChild(el('div', { class: 'mon-apps' }, [el('h4', { text: 'Apps' }), box]));
+        let shown = null; const subs = {};
         drawApps = async () => {
           let ws = [];
-          try { ws = await Z.host.windows(); } catch (e) { /* keep the last list */ return; }
-          box.innerHTML = '';
+          try { const r = await Z.host.windows(); ws = Array.isArray(r) ? r : (r && r.windows) || []; } catch (e) { /* keep the last list */ return; }
+          const sub = (w) => [w.app_id, w.mem ? Z.fmtBytes(w.mem) : ''].filter(Boolean).join(' · ');
+          // Rebuild only when the apps change, so a button isn't swapped out under the pointer.
+          const key = ws.map((w) => w.id + ':' + w.title).join('|');
+          if (key === shown) { ws.forEach((w) => { if (subs[w.id]) subs[w.id].textContent = sub(w); }); return; }
+          shown = key; box.innerHTML = '';
+          Object.keys(subs).forEach((k) => delete subs[k]);
           if (!ws.length) { box.appendChild(el('div', { class: 'li' }, [el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: 'No other apps are open' })])])); return; }
           ws.forEach((w) => {
             const name = w.title || w.app_id || 'App';
@@ -73,9 +79,10 @@
               try { await Z.host.win('end', w.id); end.disabled = true; setTimeout(drawApps, 1500); }
               catch (er) { Z.notify({ title: 'Couldn’t end ' + name, body: er.message, icon: 'info' }); }
             } });
+            subs[w.id] = el('div', { class: 'li-sub', text: sub(w) });
             box.appendChild(el('div', { class: 'li' }, [
               el('span', { html: Z.icon('window', 22) }),
-              el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: name }), el('div', { class: 'li-sub', text: [w.app_id, w.mem ? Z.fmtBytes(w.mem) : ''].filter(Boolean).join(' · ') })]),
+              el('div', { class: 'li-text' }, [el('div', { class: 'li-title', text: name }), subs[w.id]]),
               end,
             ]));
           });

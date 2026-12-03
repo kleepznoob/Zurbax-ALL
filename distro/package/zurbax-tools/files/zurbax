@@ -36,7 +36,7 @@ doctor() {
 	row() { out+="$1"$'\t'"$2"$'\t'"$3"$'\n'; }
 	if [ -n "${WAYLAND_DISPLAY:-}" ]; then row "Display & animations" 1 "Wayland session running"; else row "Display & animations" 0 "not in a graphical session"; fi
 	if ls /dev/dri/renderD* >/dev/null 2>&1; then row "Graphics acceleration" 1 "GPU driver loaded"; else row "Graphics acceleration" 0 "software rendering (slower)"; fi
-	if pgrep -x pipewire >/dev/null 2>&1; then row "Sound (PipeWire)" 1 "running"; else row "Sound (PipeWire)" 0 "not running"; fi
+	if pidof pipewire >/dev/null 2>&1; then row "Sound (PipeWire)" 1 "running"; else row "Sound (PipeWire)" 0 "not running"; fi
 	if ip route 2>/dev/null | grep -q '^default'; then row "Internet" 1 "connected"; else row "Internet" 0 "no network connection"; fi
 	local free; free=$(df -P "$HOME" | awk 'NR==2{print $4}')
 	if [ "${free:-0}" -gt 2097152 ]; then row "Storage" 1 "$((free/1048576)) GB free"; else row "Storage" 0 "less than 2 GB free"; fi
@@ -111,7 +111,11 @@ case "${1:-help}" in
 		[[ "${2:-}" =~ ^[a-z]{2,3}$ ]] || die "usage: zurbax keyboard LAYOUT (e.g. us, de)"
 		swaymsg input type:keyboard xkb_layout "$2" >/dev/null && mkdir -p "$CFG" && printf 'input type:keyboard xkb_layout %s\n' "$2" > "$CFG/keyboard" && echo "Keyboard layout: $2" ;;
 	notify) shift; [ $# -ge 1 ] || die "usage: zurbax notify TITLE [BODY]"; notify "$1" "${2:-}" ;;
-	restart-shell) pkill -f 'profile .*shell-profile' && echo "Shell restarting…" ;;
+	restart-shell)
+		# the shell's Firefox writes its PID here; zurbax-shell-run starts it again
+		pid=$(cat "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zurbax/shell.pid" 2>/dev/null)
+		case "$pid" in ''|*[!0-9]*) die "the desktop shell isn't running" ;; esac
+		kill "$pid" && echo "Shell restarting…" ;;
 	install)
 		grep -qw zurbax.live /proc/cmdline || die "Zurbax OS is already installed on this computer"
 		exec sudo /usr/sbin/zurbax-install ;;
