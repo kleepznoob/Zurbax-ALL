@@ -733,136 +733,47 @@
       renderNativeBars();
     } catch (e) { /* host restarting */ }
   }
-  // Faster while app windows with a Zurbax title bar are open, so the bar keeps up
-  // when an app moves or resizes itself.
   async function windowLoop() {
     for (;;) {
       await pollWindows();
-      await new Promise((res) => setTimeout(res, nbars.size ? 400 : 1200));
+      await new Promise((res) => setTimeout(res, 1200));
     }
   }
 
-  /* ---------------- Zurbax title bars on app windows (Firefox, terminal, Qt apps, games...)
-     sway can't draw buttons, so the shell draws the bar in the page right above each
-     native window (which floats on top of the page) and moves the window with it.
-     Apps that draw their own title bar (GTK 4, frameless X11 apps) get none. */
-  const NB_H = 36;
-  const nbLayer = Z.el('div', { id: 'native-bars' });
-  document.body.appendChild(nbLayer);
-  const nbars = new Map();   // window id -> bar
+  /* ---------------- App windows (Firefox, terminal, games...)
+     sway draws their title bar (with our minimize / maximize / close, see the
+     zurbax-sway patch) so overlapping windows stack right. The shell does the
+     maximizing, because it knows where the taskbar is, and keeps new windows
+     from opening under the taskbar. */
   const nmax = new Map();    // window id -> geometry before maximize
-  const wantsBar = (nw) => !nw.csd && !nw.hidden && nw.visible !== false && nw.floating && !nw.fullscreen && nw.rect;
+  const nseen = new Set();
   function nbArea() {
-    const d = $('#dock'), left = S.get('dockAutohide') || !d ? 0 : Math.round(d.getBoundingClientRect().right);
-    return { x: left, y: NB_H, w: window.innerWidth - left, h: window.innerHeight - NB_H };
+    const d = $('#dock'), left = S.get('dockAutohide') || !d ? 0 : Math.ceil(d.getBoundingClientRect().right);
+    return { x: left, y: 0, w: window.innerWidth - left, h: window.innerHeight };
   }
   function nbGeom(id, g) { return Z.host.win('geom', id, g).catch(() => {}); }
   function nbToggleMax(nw) {
-    const r = nw.rect;
+    const r = nw.frame || nw.rect;
     if (nmax.has(nw.id)) { const g = nmax.get(nw.id); nmax.delete(nw.id); nbGeom(nw.id, g); }
     else { nmax.set(nw.id, { x: r.x, y: r.y, w: r.width, h: r.height }); nbGeom(nw.id, nbArea()); }
-    setTimeout(pollWindows, 120);
-  }
-  function makeBar(nw) {
-    const bar = { id: nw.id, dragging: false };
-    const btn = (icon, label, fn) => Z.el('button', { class: 'win-btn ' + icon, 'aria-label': label, title: label, html: Z.icon(icon, 18),
-      onpointerdown: (e) => e.stopPropagation(), onclick: (e) => { e.stopPropagation(); fn(); } });
-    bar.icon = Z.el('span', { class: 'nb-icon' });
-    bar.title = Z.el('div', { class: 'win-title' });
-    bar.maxBtn = btn('maximize', 'Maximize', () => { const w = nativeWins.find((x) => x.id === bar.id); if (w) nbToggleMax(w); });
-    bar.el = Z.el('header', { class: 'nbar win-head' }, [bar.icon, bar.title, Z.el('div', { class: 'win-tools' }),
-      Z.el('div', { class: 'win-btns' }, [
-        btn('minimize', 'Minimize', () => Z.host.win('minimize', bar.id).then(pollWindows).catch(() => {})),
-        bar.maxBtn,
-        btn('close', 'Close', () => Z.host.win('close', bar.id).then(() => setTimeout(pollWindows, 300)).catch(() => {})),
-      ])]);
-    bar.el.addEventListener('dblclick', (e) => { if (e.target.closest('button')) return; const w = nativeWins.find((x) => x.id === bar.id); if (w) nbToggleMax(w); });
-    // drag: move the bar at once, the window follows (one request at a time)
-    bar.el.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0 || e.target.closest('button')) return;
-      const w = nativeWins.find((x) => x.id === bar.id);
-      if (!w) return;
-      Z.host.win('focus', bar.id).catch(() => {});
-      let r = { x: w.rect.x, y: w.rect.y, w: w.rect.width, h: w.rect.height };
-      const sx = e.clientX, sy = e.clientY;
-      let moved = false, busy = false, next = null;
-      const send = (g) => {
-        if (busy) { next = g; return; }
-        busy = true;
-        nbGeom(bar.id, g).then(() => { busy = false; if (next) { const n = next; next = null; send(n); } });
-      };
-      bar.el.setPointerCapture(e.pointerId);
-      const move = (ev) => {
-        const dx = ev.clientX - sx, dy = ev.clientY - sy;
-        if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
-        if (!moved && nmax.has(bar.id)) {
-          // dragging a maximized window: back to its old size, under the pointer
-          const old = nmax.get(bar.id); nmax.delete(bar.id);
-          const fx = (sx - r.x) / r.w;
-          r = { x: Math.round(sx - old.w * fx), y: r.y, w: old.w, h: old.h };
-          send({ x: r.x, y: r.y, w: r.w, h: r.h });
-        }
-        moved = true; bar.dragging = true;
-        const g = { x: Math.round(r.x + dx), y: Math.max(NB_H, Math.round(r.y + dy)) };
-        nbPlace(bar, g.x, g.y, r.w);
-        send(g);
-      };
-      const up = () => {
-        bar.el.removeEventListener('pointermove', move);
-        bar.el.removeEventListener('pointerup', up);
-        bar.el.removeEventListener('pointercancel', up);
-        setTimeout(() => { bar.dragging = false; pollWindows(); }, 250);
-      };
-      bar.el.addEventListener('pointermove', move);
-      bar.el.addEventListener('pointerup', up);
-      bar.el.addEventListener('pointercancel', up);
-    });
-    nbLayer.appendChild(bar.el);
-    nbars.set(nw.id, bar);
-    return bar;
-  }
-  function nbPlace(bar, x, y, w) {
-    bar.el.style.transform = `translate(${x}px, ${y - NB_H}px)`;
-    bar.el.style.width = w + 'px';
+    setTimeout(pollWindows, 150);
   }
   function renderNativeBars() {
-    const seen = new Set();
+    const a = nbArea();
     nativeWins.forEach((nw) => {
-      if (!wantsBar(nw)) return;
-      seen.add(nw.id);
-      const bar = nbars.get(nw.id) || makeBar(nw);
-      const r = nw.rect;
-      if (!bar.checked) {
-        // a new window placed at the very top (or taller than the screen): make room for its bar
-        bar.checked = true;
-        const a = nbArea();
-        if (r.y < NB_H) nbGeom(nw.id, { x: r.x, y: NB_H, w: r.width, h: Math.min(r.height, a.h) });
-      }
-      if (!bar.dragging) nbPlace(bar, r.x, Math.max(r.y, NB_H), r.width);
-      // a window titled just "foot" reads better as "Terminal"
-      const owner = Object.values(Z.apps).find((a) => a.native && matchNative(a, nw));
-      const appName = (owner && owner.name) || nw.name || nw.app_id;
-      const title = nw.title && nw.title !== nw.app_id ? nw.title : appName;
-      if (bar.title.textContent !== title) bar.title.textContent = title;
-      const sig = (owner ? owner.id : nw.icon || '') + '|' + appName;
-      if (bar.icon.dataset.sig !== sig) {
-        bar.icon.dataset.sig = sig;
-        bar.icon.replaceChildren(Z.appIcon(owner && (owner.img || owner.icon !== 'window') ? owner : { name: appName, img: nw.icon || null, icon: 'window', hue: 200 }, 22));
-      }
-      bar.el.classList.toggle('active', !!nw.focused);
-      const isMax = nmax.has(nw.id);
-      if (bar.isMax !== isMax) {
-        bar.isMax = isMax;
-        bar.maxBtn.innerHTML = Z.icon(isMax ? 'restore' : 'maximize', 18);
-        bar.maxBtn.title = isMax ? 'Restore' : 'Maximize';
+      if (nseen.has(nw.id) || !nw.rect || nw.hidden || nw.fullscreen || !nw.floating) return;
+      nseen.add(nw.id);
+      // first time we see it: not under the taskbar, not above the screen
+      const r = nw.frame || nw.rect;
+      if (r.x < a.x || r.y < 0) {
+        const w = Math.min(r.width, a.w), h = Math.min(r.height, a.h);
+        nbGeom(nw.id, { x: Math.max(r.x, a.x), y: Math.max(r.y, 0), w, h });
       }
     });
-    nbars.forEach((bar, id) => {
-      if (seen.has(id)) return;
-      bar.el.remove(); nbars.delete(id);
-      if (!nativeWins.some((w) => w.id === id)) nmax.delete(id);   // closed (not just minimized)
-    });
+    const live = new Set(nativeWins.map((w) => w.id));
+    nseen.forEach((id) => { if (!live.has(id)) { nseen.delete(id); nmax.delete(id); } });
   }
+
   // Long-poll hostd for commands coming from global keyboard shortcuts.
   async function hostEvents() {
     let after = 0;
@@ -885,6 +796,12 @@
           else if (ev.cmd === 'launcher' || ev.cmd === 'qs' || ev.cmd === 'notifs' || ev.cmd === 'game') showOverlay(ev.cmd);
           else if (ev.cmd === 'power') showPower();
           else if (ev.cmd === 'files' || ev.cmd === 'settings') Z.wm.open(ev.cmd);
+          else if (ev.cmd === 'max') {
+            const nw = ev.id != null && nativeWins.find((w) => w.id === ev.id);
+            if (nw) nbToggleMax(nw);
+            else if (ev.id != null) pollWindows().then(() => { const w = nativeWins.find((x) => x.id === ev.id); if (w) nbToggleMax(w); });
+            else if (Z.wm.active) Z.wm.toggleMax(Z.wm.active);
+          } else if (ev.cmd === 'fullscreen' && Z.wm.active) Z.wm.toggleFullscreen(Z.wm.active);
         }
       } catch (e) { await new Promise((res) => setTimeout(res, 2000)); }
     }

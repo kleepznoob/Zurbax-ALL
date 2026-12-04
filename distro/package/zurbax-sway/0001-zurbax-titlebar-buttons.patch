@@ -1,0 +1,176 @@
+diff -ruN sway-1.12.orig/include/sway/tree/container.h sway-1.12/include/sway/tree/container.h
+--- sway-1.12.orig/include/sway/tree/container.h	2026-05-25 14:51:16.000000000 +0000
++++ sway-1.12/include/sway/tree/container.h	2026-12-04 20:16:31.524279886 +0000
+@@ -79,6 +79,8 @@
+ 
+ 		struct sway_text_node *title_text;
+ 		struct sway_text_node *marks_text;
++		// Zurbax: minimize / maximize / close glyphs at the right end
++		struct sway_text_node *buttons_text;
+ 	} title_bar;
+ 
+ 	struct {
+diff -ruN sway-1.12.orig/sway/input/seatop_default.c sway-1.12/sway/input/seatop_default.c
+--- sway-1.12.orig/sway/input/seatop_default.c	2026-05-25 14:51:16.000000000 +0000
++++ sway-1.12/sway/input/seatop_default.c	2026-12-04 20:16:46.318342464 +0000
+@@ -5,7 +5,10 @@
+ #include <wlr/types/wlr_tablet_v2.h>
+ #include <wlr/types/wlr_xcursor_manager.h>
+ #include "gesture.h"
++#include "sway/commands.h"
+ #include "sway/desktop/transaction.h"
++#include "sway/sway_text_node.h"
++#include "list.h"
+ #include "sway/input/cursor.h"
+ #include "sway/input/seat.h"
+ #include "sway/input/tablet.h"
+@@ -329,6 +332,64 @@
+ 	return false;
+ }
+ 
++/* Zurbax: the minimize / maximize / close glyphs drawn at the right end of a
++ * floating window's title bar (see container_update_title_bar), and double-click
++ * on the title bar to maximize. Maximizing is done by the Zurbax shell, which
++ * knows where its taskbar is: "zurbax-shellctl max <con_id>". */
++static uint32_t zurbax_last_click_msec = 0;
++static size_t zurbax_last_click_con = 0;
++
++static void zurbax_run(struct sway_seat *seat, struct sway_container *con,
++		const char *command) {
++	char buf[128];
++	snprintf(buf, sizeof(buf), "%s", command);
++	list_t *res_list = execute_command(buf, seat, con);
++	while (res_list->length) {
++		struct cmd_results *results = res_list->items[0];
++		free_cmd_results(results);
++		list_del(res_list, 0);
++	}
++	list_free(res_list);
++}
++
++static void zurbax_maximize(struct sway_seat *seat, struct sway_container *con) {
++	char buf[96];
++	snprintf(buf, sizeof(buf), "exec zurbax-shellctl max %zu", con->node.id);
++	zurbax_run(seat, con, buf);
++}
++
++static bool zurbax_titlebar_click(struct sway_seat *seat,
++		struct sway_container *con, uint32_t time_msec) {
++	struct sway_text_node *b = con->title_bar.buttons_text;
++	int lx, ly;
++	if (b && wlr_scene_node_coords(b->node, &lx, &ly)) {
++		int w = b->max_width > 0 ? MIN(b->width, b->max_width) : b->width;
++		double x = seat->cursor->cursor->x - lx;
++		if (w > 0 && x >= -8 && x < w + 8) {
++			int which = (int)(x * 3 / w);
++			zurbax_last_click_msec = 0;
++			if (which <= 0) {
++				zurbax_run(seat, con, "move scratchpad");
++			} else if (which == 1) {
++				zurbax_maximize(seat, con);
++			} else {
++				zurbax_run(seat, con, "kill");
++			}
++			transaction_commit_dirty();
++			return true;
++		}
++	}
++	if (zurbax_last_click_con == con->node.id &&
++			time_msec - zurbax_last_click_msec < 400) {
++		zurbax_last_click_msec = 0;
++		zurbax_maximize(seat, con);
++		return true;
++	}
++	zurbax_last_click_msec = time_msec;
++	zurbax_last_click_con = con->node.id;
++	return false;
++}
++
+ static void handle_button(struct sway_seat *seat, uint32_t time_msec,
+ 		struct wlr_input_device *device, uint32_t button,
+ 		enum wl_pointer_button_state state) {
+@@ -455,6 +516,13 @@
+ 		transaction_commit_dirty();
+ 	}
+ 
++	// Zurbax: title bar buttons and double-click (floating windows)
++	if (cont && on_titlebar && button == BTN_LEFT && is_floating_or_child &&
++			!is_fullscreen_or_child && state == WL_POINTER_BUTTON_STATE_PRESSED &&
++			zurbax_titlebar_click(seat, container_toplevel_ancestor(cont), time_msec)) {
++		return;
++	}
++
+ 	// Handle beginning floating move
+ 	if (cont && is_floating_or_child && !is_fullscreen_or_child &&
+ 			state == WL_POINTER_BUTTON_STATE_PRESSED &&
+diff -ruN sway-1.12.orig/sway/tree/container.c sway-1.12/sway/tree/container.c
+--- sway-1.12.orig/sway/tree/container.c	2026-05-25 14:51:16.000000000 +0000
++++ sway-1.12/sway/tree/container.c	2026-12-04 20:16:31.526212590 +0000
+@@ -250,6 +250,11 @@
+ 		sway_text_node_set_color(con->title_bar.marks_text, colors->text);
+ 		sway_text_node_set_background(con->title_bar.marks_text, colors->background);
+ 	}
++
++	if (con->title_bar.buttons_text) {
++		sway_text_node_set_color(con->title_bar.buttons_text, colors->text);
++		sway_text_node_set_background(con->title_bar.buttons_text, colors->background);
++	}
+ }
+ 
+ void container_update_itself_and_parents(struct sway_container *con) {
+@@ -286,12 +291,28 @@
+ void container_arrange_title_bar(struct sway_container *con) {
+ 	enum alignment title_align = config->title_align;
+ 	int marks_buffer_width = 0;
+-	int width = con->title_width;
++	int full_width = con->title_width;
++	int width = full_width;
+ 	int height = container_titlebar_height();
+ 
+ 	pixman_region32_t text_area;
+ 	pixman_region32_init(&text_area);
+ 
++	// Zurbax: window buttons take the right end; title and marks get the rest
++	if (con->title_bar.buttons_text) {
++		struct sway_text_node *node = con->title_bar.buttons_text;
++		int alloc_width = MIN((int)node->width,
++			full_width - config->titlebar_h_padding * 2);
++		alloc_width = MAX(alloc_width, 0);
++		int x = MAX(full_width - config->titlebar_h_padding - alloc_width, 0);
++
++		sway_text_node_set_max_width(node, alloc_width);
++		wlr_scene_node_set_position(node->node, x, (height - node->height) >> 1);
++		pixman_region32_union_rect(&text_area, &text_area,
++			x, node->node->y, alloc_width, node->height);
++		width = MAX(x, 0);
++	}
++
+ 	if (con->title_bar.marks_text) {
+ 		struct sway_text_node *node = con->title_bar.marks_text;
+ 		marks_buffer_width = node->width;
+@@ -343,6 +364,8 @@
+ 			node->node->x, node->node->y, alloc_width, node->height);
+ 	}
+ 
++	width = full_width;
++
+ 	// silence pixman errors
+ 	if (width <= 0 || height <= 0) {
+ 		pixman_region32_fini(&text_area);
+@@ -432,6 +455,16 @@
+ 	con->title_bar.title_text = sway_text_node_create(con->title_bar.tree,
+ 		con->formatted_title, colors->text, config->pango_markup);
+ 
++	// Zurbax: minimize, maximize and close (clicks: seatop_default.c)
++	if (con->title_bar.buttons_text) {
++		wlr_scene_node_destroy(con->title_bar.buttons_text->node);
++		con->title_bar.buttons_text = NULL;
++	}
++	if (con->view) {
++		con->title_bar.buttons_text = sway_text_node_create(con->title_bar.tree,
++			"\u2013      \u25a1      \u2715", colors->text, false);
++	}
++
+ 	// we always have to remake these text buffers completely for text font
+ 	// changes etc...
+ 	if (con->title_bar.marks_text) {

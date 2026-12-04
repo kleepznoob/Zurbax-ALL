@@ -8,7 +8,10 @@ mount -o remount,rw / 2>/dev/null
 grep -q " /sys/kernel/security " /proc/mounts || mount -t securityfs securityfs /sys/kernel/security 2>/dev/null
 
 # devices + drivers
-for u in /usr/sbin/udevd /usr/lib/udev/udevd /sbin/udevd; do [ -x "$u" ] && { "$u" --daemon --resolve-names=never; break; }; done
+# --resolve-names=early: the rules give devices to groups by name (sound cards to
+# "audio", the GPU's render node to "render", input to "input"). With "never" they
+# all stayed root-only, so the desktop user had no sound and apps no GPU (Vulkan).
+for u in /usr/sbin/udevd /usr/lib/udev/udevd /sbin/udevd; do [ -x "$u" ] && { "$u" --daemon --resolve-names=early; break; }; done
 udevadm trigger --action=add --type=subsystems
 udevadm trigger --action=add --type=devices
 udevadm settle --timeout=20

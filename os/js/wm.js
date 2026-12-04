@@ -50,6 +50,11 @@
     return a.finished.then(() => a.cancel()).catch(() => {});
   }
 
+  function updateFs() {
+    const a = Z.wm.active;
+    document.body.classList.toggle('win-fullscreen', !!(a && a.fullscreen && !a.minimized && !a.closing));
+  }
+
   function focus(win) {
     if (!win) return;
     if (win.ws !== ws) setWorkspace(win.ws);
@@ -58,6 +63,7 @@
     win.el.style.zIndex = zTop;
     win.lastFocus = Date.now();
     Z.wm.active = win;
+    updateFs();
     // On Zurbax OS native windows float above the shell page: move any that
     // cover this window out of the way so it really comes to the front.
     if (Z.host.real && Z.host.yieldTo && !win.minimized) {
@@ -138,6 +144,7 @@
     if (win.closing) return;
     for (const fn of win.closers) { try { if (fn() === false) return; } catch (e) { console.error(e); } }
     win.closing = true;
+    updateFs();
     animate(win.surface, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.94)', opacity: 0 }], 180, 'cubic-bezier(.3,0,.8,.15)').then(() => {
       win.el.remove();
       const i = wins.indexOf(win); if (i >= 0) wins.splice(i, 1);
@@ -150,6 +157,7 @@
   function minimize(win) {
     if (win.minimized) return;
     win.minimized = true;
+    updateFs();
     const t = dockTarget(win.app.id);
     win.surface.style.transformOrigin = `${t.x - win.x}px ${t.y - win.y}px`;
     animate(win.surface, [{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.15)', opacity: 0 }], 260, 'cubic-bezier(.3,0,.8,.15)').then(() => {
@@ -199,6 +207,24 @@
       morph(win, area());
     }
     setMaxIcon(win);
+    Z.emit('wm:change');
+  }
+
+  // F11: the whole screen, over the taskbar, no title bar. F11 again (or opening
+  // something else in front) brings it back.
+  function toggleFullscreen(win) {
+    if (win.fullscreen) {
+      win.fullscreen = false;
+      win.el.classList.remove('fullscreen');
+      morph(win, win.fsSaved || area());
+    } else {
+      win.fsSaved = { x: win.x, y: win.y, w: win.w, h: win.h };
+      win.fullscreen = true;
+      win.el.classList.add('fullscreen');
+      morph(win, { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight });
+      focus(win);
+    }
+    updateFs();
     Z.emit('wm:change');
   }
 
@@ -360,7 +386,7 @@
 
   Z.wm = {
     setWorkspace, moveToWorkspace, get workspace() { return ws; },
-    open, close, minimize, restore, focus, toggleMax, active: null,
+    open, close, minimize, restore, focus, toggleMax, toggleFullscreen, active: null,
     list: () => wins.slice(),
     byApp: (id) => wins.filter((w) => w.app.id === id),
     minimizeAll() { wins.filter((w) => w.ws === ws).forEach((w) => minimize(w)); },

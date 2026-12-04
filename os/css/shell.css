@@ -293,17 +293,11 @@ body.locked .hot, body.locked .bump { display: none; }
 .rz-ne { top: -4px; right: -4px; cursor: nesw-resize; } .rz-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
 .rz-nw { top: -4px; left: -4px; cursor: nwse-resize; } .rz-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
 .win.maximized .rz { display: none; }
-/* Zurbax title bars drawn above native app windows (see renderNativeBars) */
-#native-bars { position: fixed; inset: 0; z-index: 50; pointer-events: none; }
-body.locked #native-bars, body.in-setup #native-bars { display: none; }
-.nbar {
-  position: absolute; left: 0; top: 0; pointer-events: auto; user-select: none; box-sizing: border-box;
-  color: var(--on-surface); background: var(--sc1); border-radius: 10px 10px 0 0;
-  box-shadow: 0 -2px 14px -6px var(--shadow), inset 0 -1px 0 color-mix(in srgb, var(--outline-variant) 60%, transparent);
-}
-.nbar.active { background: linear-gradient(90deg, color-mix(in srgb, var(--primary) 14%, var(--sc1)), var(--sc1) 60%); }
-.nbar:not(.active) .win-title, .nbar:not(.active) .win-btn { opacity: .7; }
-.nbar .nb-icon { display: grid; place-items: center; flex: none; }
+/* F11 full screen: over the taskbar, no title bar or frame */
+body.win-fullscreen #dock, body.win-fullscreen .hot, body.win-fullscreen .bump,
+body.win-fullscreen .screen-corner, body.win-fullscreen #desktop-icons { visibility: hidden; }
+.win.fullscreen .win-head, .win.fullscreen .rz { display: none; }
+.win.fullscreen .win-surface { border-radius: 0; border: 0; box-shadow: none; }
 #snap-preview {
   position: absolute; left: 0; top: 0; border-radius: var(--r-l); pointer-events: none; opacity: 0;
   background: color-mix(in srgb, var(--primary) 18%, transparent); outline: 2px solid color-mix(in srgb, var(--primary) 60%, transparent);

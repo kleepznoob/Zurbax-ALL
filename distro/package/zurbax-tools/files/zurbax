@@ -46,6 +46,14 @@ doctor() {
 		fi
 	fi
 	if pidof pipewire >/dev/null 2>&1; then row "Sound (PipeWire)" 1 "running"; else row "Sound (PipeWire)" 0 "not running"; fi
+	if ! ls /dev/snd/controlC* >/dev/null 2>&1; then row "Sound card" 0 "none found"
+	elif [ -r /dev/snd/controlC0 ] && [ -w /dev/snd/controlC0 ]; then row "Sound card" 1 "$(sed -n 's/^ *0 \[[^]]*\]: //p' /proc/asound/cards 2>/dev/null | head -1)"
+	else row "Sound card" 0 "found, but no permission to use it"; fi
+	for r in /dev/dri/renderD*; do
+		[ -e "$r" ] || continue
+		if [ -r "$r" ] && [ -w "$r" ]; then row "GPU for apps" 1 "$(basename "$r") usable"; else row "GPU for apps" 0 "$(basename "$r"): no permission (no Vulkan/OpenGL)"; fi
+		break
+	done
 	if ip route 2>/dev/null | grep -q '^default'; then row "Internet" 1 "connected"; else row "Internet" 0 "no network connection"; fi
 	local free; free=$(df -P "$HOME" | awk 'NR==2{print $4}')
 	if [ "${free:-0}" -gt 2097152 ]; then row "Storage" 1 "$((free/1048576)) GB free"; else row "Storage" 0 "less than 2 GB free"; fi
@@ -95,7 +103,12 @@ notify() {
 	[ -p "$CTL" ] || { echo "$1${2:+: $2}"; return; }
 	local t b
 	t=$(printf '%s' "$1" | tr -d '\t\n' | cut -c1-120); b=$(printf '%s' "${2:-}" | tr -d '\t\n' | cut -c1-300)
-	timeout 2 sh -c 'printf "notify\t%s\t%s\n" "$1" "$2" > "$3"' _ "$t" "$b" "$CTL"
+	# no `timeout` in the image: a background writer, stopped after 2 seconds
+	printf 'notify\t%s\t%s\n' "$t" "$b" > "$CTL" &
+	local w=$! k
+	( sleep 2; kill "$w" 2>/dev/null ) &
+	k=$!
+	wait "$w"; kill "$k" 2>/dev/null
 }
 
 case "${1:-help}" in

@@ -1,11 +1,27 @@
 #!/bin/sh
-# zurbax-shellctl <launcher|qs|notifs|lock|power|cycle|files|settings|game>
-# Sends a command from a global keyboard shortcut to the Zurbax shell.
+# zurbax-shellctl <launcher|qs|notifs|lock|power|cycle|files|settings|game|fullscreen|max [window id]>
+# Sends a command from a global keyboard shortcut (or a title bar button) to the
+# Zurbax shell.
 f="$XDG_RUNTIME_DIR/zurbax/control"
+usage="usage: zurbax-shellctl launcher|qs|notifs|lock|power|cycle|files|settings|game|fullscreen|max [window id]"
 case "$1" in
-	launcher|qs|notifs|lock|power|cycle|files|settings|game) ;;
-	*) echo "usage: zurbax-shellctl launcher|qs|notifs|lock|power|cycle|files|settings|game" >&2; exit 2 ;;
+	launcher|qs|notifs|lock|power|cycle|files|settings|game|fullscreen) cmd=$1 ;;
+	max)
+		case "${2:-}" in
+			"") cmd=max ;;
+			*[!0-9]*) echo "$usage" >&2; exit 2 ;;
+			*) cmd="max $2" ;;
+		esac ;;
+	*) echo "$usage" >&2; exit 2 ;;
 esac
 [ -p "$f" ] || { echo "zurbax-shellctl: shell is not running" >&2; exit 1; }
-# Do not block forever if hostd is gone.
-timeout 2 sh -c 'printf "%s\n" "$1" > "$2"' _ "$1" "$f"
+# Don't block forever if hostd is gone (opening a FIFO with no reader waits).
+# No `timeout` in the image: a background writer, stopped after 2 seconds.
+printf '%s\n' "$cmd" > "$f" &
+w=$!
+( sleep 2; kill "$w" 2>/dev/null ) &
+k=$!
+wait "$w"
+rc=$?
+kill "$k" 2>/dev/null
+exit $rc

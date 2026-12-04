@@ -1,0 +1,8 @@
+config BR2_PACKAGE_ZURBAX_ALSA_UCM_CONF
+	bool "zurbax-alsa-ucm-conf"
+	depends on BR2_PACKAGE_ALSA_LIB
+	help
+	  ALSA Use Case Manager configurations: describe the speakers,
+	  headphone jacks and microphones of laptops whose audio goes
+	  through a DSP (Intel SOF, AMD ACP digital microphones...).
+	  PipeWire needs them to show those devices.

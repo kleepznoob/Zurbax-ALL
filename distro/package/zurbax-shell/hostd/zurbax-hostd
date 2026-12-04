@@ -394,7 +394,8 @@ def walk(node, ws=None, out=None):
             out.append({
                 "id": node["id"], "app_id": app_id, "class": props.get("class", ""), "pid": node.get("pid"),
                 "title": node.get("name") or app_id, "focused": bool(node.get("focused")),
-                "hidden": ws == "__i3_scratch", "rect": node.get("rect"), "mem": proc_mem(node["pid"]),
+                "hidden": ws == "__i3_scratch", "rect": node.get("rect"), "frame": frame_rect(node),
+                "mem": proc_mem(node["pid"]),
                 "icon": icon, "name": name or app_id,
                 "visible": bool(node.get("visible")), "floating": node.get("type") == "floating_con",
                 "fullscreen": bool(node.get("fullscreen_mode")),
@@ -402,6 +403,19 @@ def walk(node, ws=None, out=None):
                 "csd": node.get("border") == "csd" or own_titlebar(node["pid"]),
             })
     return out
+
+
+def frame_rect(node):
+    """The whole window as sway moves it: title bar and border included ("rect" is
+    only the app's own area)."""
+    r = node.get("rect") or {}
+    if not r:
+        return None
+    b = node.get("current_border_width", 0) if node.get("border") in ("normal", "pixel") else 0
+    dh = (node.get("deco_rect") or {}).get("height", 0) if node.get("border") == "normal" else 0
+    top = dh or b
+    return {"x": r.get("x", 0) - b, "y": r.get("y", 0) - top,
+            "width": r.get("width", 0) + 2 * b, "height": r.get("height", 0) + top + b}
 
 
 _win_app_cache = {}
@@ -2916,6 +2930,10 @@ def control_fifo():
                                 "body": parts[2][:300] if len(parts) > 2 else ""})
                     continue
                 cmd = line.strip()
+                m = re.fullmatch(r"(max|fullscreen)(?: (\d{1,12}))?", cmd)
+                if m:
+                    window_key(m.group(1), int(m.group(2)) if m.group(2) else None)
+                    continue
                 if cmd not in allowed:
                     continue
                 if cmd == "cycle":
@@ -2932,6 +2950,23 @@ def control_fifo():
                 except ApiError:
                     pass
                 push_event({"type": "shell", "cmd": cmd})
+
+
+def window_key(cmd, con_id=None):
+    """F11 / Super+F (fullscreen), Super+Up and the title bar's maximize button
+    (max). App windows: fullscreen is sway's, maximize is done by the shell (it
+    knows where the taskbar is). With no app window in front, the shell's own
+    front window gets it."""
+    wins = windows()
+    w = next((x for x in wins if x["id"] == con_id), None) if con_id is not None \
+        else next((x for x in wins if x["focused"] and not x["hidden"]), None)
+    if w and cmd == "fullscreen":
+        try:
+            sway("[con_id=%d]" % w["id"], "fullscreen", "toggle")
+        except ApiError:
+            pass
+        return
+    push_event({"type": "shell", "cmd": cmd, "id": w["id"] if w else None})
 
 
 USER_DIRS = [("DESKTOP", "Desktop"), ("DOWNLOAD", "Downloads"), ("DOCUMENTS", "Documents"), ("MUSIC", "Music"),
