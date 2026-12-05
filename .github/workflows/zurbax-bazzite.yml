@@ -96,10 +96,25 @@ jobs:
       - name: Installer ISO
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
+          BIB=quay.io/centos-bootc/bootc-image-builder:latest
+          sudo podman pull -q "$BIB"
+          # The builder only knows the distributions it has package lists for, and
+          # Bazzite calls itself "bazzite". Bazzite is Fedora: give the builder
+          # Fedora's list under Bazzite's name (the installed system stays Bazzite).
+          ver=$(sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c '. /usr/lib/os-release; echo "$ID-$VERSION_ID"')
+          found=$(sudo podman run --rm --entrypoint /bin/sh "$BIB" -c 'find / -path /proc -prune -o -type f -name "fedora-*.json" -path "*repositories*" -print 2>/dev/null')
+          echo "image: $ver"; echo "$found"
+          fv=${ver##*-}
+          src=$(echo "$found" | grep "/fedora-$fv.json$" | head -1)
+          [ -n "$src" ] || src=$(echo "$found" | sort -V | tail -1)
+          dir=$(dirname "$src")
+          sudo podman run --rm --entrypoint cat "$BIB" "$src" > repo-extra.json
+          echo "using $src as $dir/$ver.json"
           sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
+            -v "$PWD/repo-extra.json":"$dir/$ver.json":ro \
             -v "$PWD/output":/output -v "$PWD/config-iso.toml":/config.toml:ro \
-            quay.io/centos-bootc/bootc-image-builder:latest \
+            "$BIB" \
             --type anaconda-iso --rootfs btrfs --use-librepo=True "$IMAGE"
           sudo find output -type f -exec ls -l {} \;
       - name: Image archive (for "bootc switch" on an installed Bazzite)
