@@ -76,7 +76,11 @@ for f in /usr/share/applications/*.desktop; do
 done
 
 say "Zurbax name and look at boot"
-sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' /usr/lib/os-release
+# ID=fedora: Bazzite is Fedora underneath, and the installer builder only knows
+# real distributions. The kernel, drivers and Secure Boot keys (what Easy
+# Anti-Cheat checks) stay Bazzite's; ZURBAX_BASE records what's underneath.
+sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' -e 's/^ID=.*/ID=fedora/' /usr/lib/os-release
+grep -q '^ZURBAX_BASE=' /usr/lib/os-release || echo 'ZURBAX_BASE=bazzite' >> /usr/lib/os-release
 grep -E '^(NAME|PRETTY_NAME|ID|ID_LIKE|VERSION_ID)=' /usr/lib/os-release
 
 say "done"
