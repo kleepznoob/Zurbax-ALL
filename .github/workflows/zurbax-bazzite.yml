@@ -16,7 +16,7 @@ on:
       - 'distro/package/zurbax-fonts/**'
       - '.github/workflows/zurbax-bazzite.yml'
 permissions:
-  contents: read
+  contents: write   # GitHub release with the ISO (in parts: 2 GB per file limit)
 jobs:
   build:
     strategy:
@@ -108,6 +108,8 @@ jobs:
           sudo skopeo copy --dest-compress-format=zstd "containers-storage:$IMAGE" "oci-archive:output/zurbax.ociarchive"
           ls -l output
       - name: Upload
+        env:
+          GH_TOKEN: ${{ github.token }}
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]') || contains(github.event.head_commit.message, '[archive]')
         run: |
           set -e
@@ -119,6 +121,18 @@ jobs:
             esac
             sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
             sha=$(sha256sum "$dest" | cut -d' ' -f1)
+            # fast download: GitHub release of this repository, in 1.9 GB parts
+            if [ "${dest##*.}" = iso ]; then
+              tag="zurbax-bazzite-${{ matrix.name }}"
+              gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && gh release delete "$tag" --repo "$GITHUB_REPOSITORY" --yes --cleanup-tag
+              split -b 1900M -d -a 1 "$dest" "$dest.part"
+              gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease \
+                --title "Zurbax OS on Bazzite (${{ matrix.name }})" \
+                --notes "Join the parts, then write the ISO to a USB stick. Windows: copy /b $(ls $dest.part* | xargs -n1 basename | paste -sd+ | sed 's/+/ + /g') $dest — macOS/Linux: cat $dest.part* > $dest. SHA-256 of the joined ISO: $sha" \
+                $dest.part*
+              rm -f $dest.part*
+              echo "- GitHub release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$tag" >> "$GITHUB_STEP_SUMMARY"
+            fi
             r=$(curl -sS --fail-with-body -F "file=@$dest" https://upload.gofile.io/uploadfile)
             link=$(printf '%s' "$r" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["downloadPage"])')
             echo "$dest $link sha256=$sha"
