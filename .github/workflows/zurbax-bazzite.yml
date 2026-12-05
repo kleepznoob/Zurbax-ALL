@@ -25,8 +25,9 @@ jobs:
         include:
           - name: nvidia
             base: ghcr.io/ublue-os/bazzite-nvidia-open:stable
-          - name: amd
-            base: ghcr.io/ublue-os/bazzite:stable
+          # AMD / Intel graphics: paused for now, add back when wanted
+          # - name: amd
+          #   base: ghcr.io/ublue-os/bazzite:stable
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     env:
