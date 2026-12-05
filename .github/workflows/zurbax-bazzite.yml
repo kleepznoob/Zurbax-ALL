@@ -89,12 +89,22 @@ jobs:
             quay.io/centos-bootc/bootc-image-builder:latest \
             --type anaconda-iso --rootfs btrfs --use-librepo=True "$IMAGE"
           sudo find output -type f -exec ls -l {} \;
+      - name: Image archive (for "bootc switch" on an installed Bazzite)
+        if: contains(github.event.head_commit.message, '[archive]')
+        run: |
+          mkdir -p output
+          sudo skopeo copy --dest-compress-format=zstd "containers-storage:$IMAGE" "oci-archive:output/zurbax.ociarchive"
+          ls -l output
       - name: Upload
-        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
+        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]') || contains(github.event.head_commit.message, '[archive]')
         run: |
           set -e
-          for f in $(sudo find output -type f \( -name '*.iso' -o -name '*.qcow2' \)); do
-            case "$f" in *.iso) dest="zurbax-os-bazzite-${{ matrix.name }}.iso" ;; *) dest="zurbax-os-bazzite-${{ matrix.name }}-test.qcow2" ;; esac
+          for f in $(sudo find output -type f \( -name '*.iso' -o -name '*.qcow2' -o -name '*.ociarchive' \)); do
+            case "$f" in
+              *.iso) dest="zurbax-os-bazzite-${{ matrix.name }}.iso" ;;
+              *.ociarchive) dest="zurbax-os-bazzite-${{ matrix.name }}.ociarchive" ;;
+              *) dest="zurbax-os-bazzite-${{ matrix.name }}-test.qcow2" ;;
+            esac
             sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
             sha=$(sha256sum "$dest" | cut -d' ' -f1)
             r=$(curl -sS --fail-with-body -F "file=@$dest" https://upload.gofile.io/uploadfile)
