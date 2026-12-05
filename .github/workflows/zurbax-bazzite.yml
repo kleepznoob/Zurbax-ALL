@@ -65,10 +65,22 @@ jobs:
           password = "zurbax"
           groups = ["wheel"]
           EOF
+          # Interactive install: the installer asks for the disk and your account
+          # (nothing is wiped without asking). Afterwards it queues Bazzite's
+          # Secure Boot key, like Bazzite's own installer: on the first reboot
+          # confirm it once with the password "universalblue" (needed for
+          # Secure Boot, which Easy Anti-Cheat requires).
           cat > config-iso.toml <<'EOF'
           [customizations.installer.kickstart]
           contents = """
           graphical
+          %post --log=/root/zurbax-post.log
+          key=/etc/pki/akmods/certs/akmods-ublue.der
+          if [ -e "$key" ] && command -v mokutil >/dev/null; then
+            mokutil --timeout -1 || :
+            printf 'universalblue\\nuniversalblue\\n' | mokutil --import "$key" || :
+          fi
+          %end
           """
           EOF
       - name: Test disk image (qcow2)
