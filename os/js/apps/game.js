@@ -96,7 +96,10 @@
           games.length
             ? el('div', { class: 'gm-games' }, games.map((a) => el('button', { class: 'gm-game', onclick: () => { Z.shell.hideOverlay(); Z.host.launch(a.id).catch((e) => Z.notify({ title: 'Couldn’t start ' + a.name, body: e.message })); } }, [Z.appIcon({ img: a.icon, icon: 'game', hue: 45 }, 48), el('small', { text: a.name })])))
             : el('p', { class: 'muted', text: 'No games yet.' }),
-          el('button', { class: 'btn tonal', html: Z.icon('store', 18) + 'Get games (Steam, Lutris…)', onclick: () => { Z.shell.hideOverlay(); Z.wm.open('store'); } }),
+          el('div', { class: 'gm-get' }, [
+            el('button', { class: 'btn tonal', html: Z.icon('game', 18) + 'Epic Games', onclick: () => { Z.shell.hideOverlay(); Z.wm.open('epic'); } }),
+            el('button', { class: 'btn tonal', html: Z.icon('store', 18) + 'Get games', onclick: () => { Z.shell.hideOverlay(); Z.wm.open('store'); } }),
+          ]),
         ]),
       ])]),
     );

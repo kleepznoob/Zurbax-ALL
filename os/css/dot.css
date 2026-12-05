@@ -1,0 +1,164 @@
+/* Zurbax OS "dot" design.
+ * Monochrome surfaces (black / white), dot-matrix numerals, small monospaced
+ * uppercase labels, thin 1px lines instead of shadows, one accent colour
+ * (red unless changed in Settings) used sparingly.
+ * Loaded after shell.css / apps.css / chat.css and overrides only what the
+ * look changes; colours still come from the tokens in core.js (Z.applyTheme).
+ * Fonts (SIL Open Font License, see fonts/OFL-*.txt): Doto, Space Grotesk, Space Mono.
+ */
+@font-face { font-family: 'Zurbax Dot'; src: url('../fonts/Doto-latin.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Zurbax Grotesk'; src: url('../fonts/SpaceGrotesk-latin.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }
+@font-face { font-family: 'Zurbax Mono'; src: url('../fonts/SpaceMono-Regular-latin.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Zurbax Mono'; src: url('../fonts/SpaceMono-Bold-latin.woff2') format('woff2'); font-weight: 700; font-display: swap; }
+
+:root {
+  --font: 'Zurbax Grotesk', 'Space Grotesk', 'Zurbax Sans', system-ui, sans-serif;
+  --dot: 'Zurbax Dot', 'Doto', var(--font);
+  --label: 'Zurbax Mono', 'Space Mono', ui-monospace, monospace;
+  --r-s: 12px; --r-m: 16px; --r-l: 22px; --r-xl: 28px;
+  --elev-1: none; --elev-2: none; --elev-3: none;
+  --line: 1px solid var(--outline-variant);
+}
+:root[data-theme="dark"] { --panel: #000000; }
+:root[data-theme="light"] { --panel: #ffffff; }
+body { font-variation-settings: normal; letter-spacing: -.005em; }
+:focus-visible { outline-color: var(--accent); }
+::selection { background: var(--accent); color: var(--on-accent); }
+
+/* small uppercase mono labels: section titles, captions, dates */
+.section-label, .cc-card h4, .g-line, .g-sub, .lock-date, .bl-ver, .bar-clock .d, .qs-head .muted, .notif .n-meta {
+  font-family: var(--label); text-transform: uppercase; letter-spacing: .08em; font-weight: 400;
+}
+
+/* ------------------------------------------------------------- wallpaper */
+body.wp-dots #wallpaper {
+  background: radial-gradient(circle, var(--wp-dot, #2b2b2b) 1.15px, transparent 1.7px) 0 0 / 22px 22px, var(--wp-a, #000);
+}
+body.wp-dots #wallpaper .blob, body.wp-dots #wallpaper::after { display: none; }
+
+/* ------------------------------------------------------------------ boot */
+.boot-label { color: #fff; text-shadow: none; }
+.bl-name { font-family: var(--dot); font-weight: 700; letter-spacing: .04em; font-variation-settings: 'ROND' 100; }
+.bl-ver { color: var(--accent, #e5302a); opacity: 1; }
+
+/* ---------------------------------------------------- desktop at-a-glance */
+.glance { left: 104px; top: 40px; text-shadow: none; }
+.glance .g-clock { font-family: var(--dot); font-weight: 700; font-size: 148px; line-height: .8; letter-spacing: 0; font-variation-settings: 'ROND' 100; }
+.glance .g-clock .m { opacity: 1; color: color-mix(in srgb, currentColor 52%, transparent); }
+.glance .g-line { margin-top: 22px; font-size: .8rem; gap: 10px; }
+.glance .g-line::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.glance .g-line .zi { display: none; }
+.glance .g-sub { font-size: .74rem; opacity: .6; margin-top: 6px; }
+body.wp-light .glance { color: #0b0b0b; }
+.desk-icon { text-shadow: none; font-size: .76rem; }
+.desk-icon:hover { background: color-mix(in srgb, var(--on-surface) 10%, transparent); }
+
+/* ------------------------------------------------------------- taskbar */
+#dock { gap: 6px; }
+.dock-sep { width: 4px; height: 4px; border-radius: 50%; background: var(--outline); margin: 6px 0; }
+.dock-btn, .dock-launcher, .bar-btn { border-radius: 50%; }
+.dock-btn .app-icon { border-radius: 50%; }
+.dock-launcher:hover { border-radius: 50%; }
+/* running = a small accent dot, front window = a white bar */
+.dock-btn::before { left: -6px; width: 4px; border-radius: 2px; background: var(--accent); }
+.dock-btn.running::before { height: 4px; opacity: 1; }
+.dock-btn.focused::before { height: 18px; background: var(--on-surface); }
+.dock-btn .tip, .bar-tip { font-family: var(--label); font-size: .7rem; text-transform: uppercase; letter-spacing: .06em; border-radius: 8px; }
+.ws button { width: 6px; height: 6px; border-radius: 3px; }
+.ws button.on { height: 20px; background: var(--on-surface); }
+.bar-clock .h, .bar-clock .m { font-family: var(--dot); font-weight: 800; font-size: 1.2rem; font-variation-settings: 'ROND' 100; }
+.bar-clock .m { color: var(--accent); }
+.bar-clock .d { font-size: .56rem; }
+.bar-clock.has-notifs::after { background: var(--accent); }
+.bar-status.open, .bar-clock.open { background: var(--sc3); color: var(--on-surface); }
+
+/* --------------------------------------------------------------- app icons */
+/* monochrome: a glyph on a dark (or light) disc */
+:root.themed-icons .app-icon { background: var(--sc3); color: var(--on-surface); box-shadow: none; }
+:root.themed-icons[data-theme="light"] .app-icon { background: #111; color: #fff; }
+.app-icon { box-shadow: none; }
+
+/* ---------------------------------------------------------- panels, cards */
+.cc-card, .tile, .slider-row, .notif, .search-pill, .dialog, #ctxmenu, .shade:not(.left) { border: var(--line); }
+.cc-card { background: var(--sc1); border-radius: var(--r-l); }
+.cc-card h4 { font-size: .68rem; color: var(--on-surface-variant); }
+.cc .tile, .cc .slider-row { background: var(--sc1); }
+.cc .tile.on, .tile.on { background: var(--primary); color: var(--on-primary); }
+.tile { border-radius: var(--r-l); }
+.tile.on { border-color: transparent; border-radius: var(--r-l); }
+.tile .t-label { font-weight: 600; }
+.qs-head .big { font-family: var(--dot); font-weight: 700; font-size: 2.1rem; letter-spacing: .02em; font-variation-settings: 'ROND' 100; }
+.qs-head .muted { font-size: .7rem; }
+.icon-btn.filled { background: var(--sc2); border: var(--line); }
+input[type=range].zr::-webkit-slider-runnable-track { height: 10px; border-radius: 5px; }
+input[type=range].zr::-moz-range-track { height: 10px; border-radius: 5px; }
+input[type=range].zr::-moz-range-progress { height: 10px; border-radius: 5px; }
+input[type=range].zr::-webkit-slider-thumb { width: 18px; height: 18px; margin-top: -4px; border-radius: 50%; box-shadow: none; }
+input[type=range].zr::-moz-range-thumb { width: 18px; height: 18px; border-radius: 50%; box-shadow: none; }
+
+/* launcher */
+.search-pill { background: var(--sc1); height: 52px; }
+.section-label { font-size: .68rem; color: var(--on-surface-variant); }
+.section-label::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); margin-right: 8px; vertical-align: 1px; }
+.grid-app { border-radius: var(--r-m); font-size: .78rem; }
+.chip { border-radius: var(--r-full); }
+.chip.on { background: var(--on-surface); color: var(--surface); }
+
+/* notifications, toasts, menus, dialogs */
+.notif { background: var(--sc1); border-radius: var(--r-l); }
+#toasts .notif { background: var(--sc1); box-shadow: none; }
+.notif .n-title { font-weight: 600; }
+.notif .n-meta { font-size: .62rem; }
+#ctxmenu { background: var(--sc1); box-shadow: none; border-radius: var(--r-m); }
+.shade:not(.left) { background: var(--sc1); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.dialog { background: var(--sc1); box-shadow: none; }
+.dialog h2 { font-weight: 600; letter-spacing: -.01em; }
+.power-grid button { background: var(--sc2); border: var(--line); }
+.power-grid button:hover { border-radius: var(--r-l); }
+#game { box-shadow: 0 0 0 1px var(--outline-variant); }
+
+/* buttons: pills that stay pills */
+.btn { border-radius: var(--r-full); font-weight: 600; }
+.btn:hover, .btn:focus-visible { border-radius: var(--r-full); }
+.btn.filled:hover { box-shadow: none; background: color-mix(in srgb, var(--primary) 84%, var(--surface)); }
+.btn.outlined { border-color: var(--outline); color: var(--on-surface); }
+
+/* ---------------------------------------------------------------- windows */
+.win-surface { border-radius: 18px; border: 1px solid var(--outline-variant); background: var(--sc1); box-shadow: none; }
+.win.active .win-surface { background: var(--sc1); border-color: color-mix(in srgb, var(--on-surface) 30%, transparent); box-shadow: none; }
+.win.maximized .win-surface { border-radius: 18px; }
+.win-head { height: 38px; }
+.win-title { font-weight: 600; font-size: .82rem; letter-spacing: 0; }
+.win-btn.close:hover { background: var(--accent); color: var(--on-accent); }
+#snap-preview { background: color-mix(in srgb, var(--on-surface) 10%, transparent); outline: 1px dashed var(--on-surface); }
+
+/* ------------------------------------------------------------------- lock */
+#lock { background: rgba(0,0,0,.55); }
+.lock-clock { font-family: var(--dot); font-weight: 700; font-variation-settings: 'ROND' 100; text-shadow: none; line-height: .8; }
+.lock-clock .m { color: var(--accent); }
+.lock-date { font-size: .9rem; margin-top: 34px; }
+.lock-hint { font-family: var(--label); text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; }
+.lock-pass input { background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.25); backdrop-filter: none; }
+
+/* light wallpapers: dark text on the desktop */
+body.wp-light .desk-icon { color: #0b0b0b; }
+/* nothing else shows through the lock screen */
+body.locked #game, body.locked .cc, body.locked #launcher, body.locked .shade, body.locked #toasts { visibility: hidden; }
+
+/* dot-matrix numerals elsewhere: setup widgets, the Clock app */
+.suc .big, .big-time { font-family: var(--dot); font-weight: 900; letter-spacing: 0; font-variation-settings: 'ROND' 100; }
+.suc .big { font-size: 38px; }
+.su-label { font-family: var(--label); text-transform: uppercase; letter-spacing: .08em; font-weight: 400; color: var(--on-surface-variant); }
+
+/* Epic Games (apps/epic.js) */
+.ep { padding: 26px 30px; display: grid; gap: 12px; align-content: start; height: 100%; overflow: auto; }
+.ep-kicker { font-family: var(--label); text-transform: uppercase; letter-spacing: .08em; font-size: .68rem; color: var(--on-surface-variant); display: flex; align-items: center; gap: 8px; }
+.ep-kicker::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.ep-title { margin: 0; font-family: var(--dot); font-weight: 800; font-size: 3rem; line-height: 1; font-variation-settings: 'ROND' 100; }
+.ep-sub { margin: 0; color: var(--on-surface-variant); line-height: 1.55; font-size: .92rem; }
+.ep-list { margin: 0; padding: 12px 16px 12px 32px; border: var(--line); border-radius: var(--r-l); background: var(--sc2); display: grid; gap: 6px; font-size: .86rem; }
+.ep-act { margin-top: 4px; }
+.ep .meter { visibility: hidden; height: 8px; }
+.ep .meter.on { visibility: visible; }
+.ep-line { font-family: var(--label); font-size: .7rem; min-height: 1.2em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gm-get { display: flex; gap: 8px; flex-wrap: wrap; }

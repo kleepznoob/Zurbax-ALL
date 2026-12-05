@@ -51,7 +51,7 @@
   }
   Z.wallpaperPicker = function (cols) {
     const grid = el('div', { class: 'wp-grid', style: cols ? { gridTemplateColumns: 'repeat(' + cols + ', 1fr)' } : null });
-    const thumbBg = (w) => w.thumb ? `center/cover url("${w.thumb}")` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`;
+    const thumbBg = (w) => w.thumb ? `center/cover url("${w.thumb}")` : w.dots ? `radial-gradient(circle, ${w.dots} 1.2px, transparent 1.7px) 0 0 / 12px 12px, ${w.bg[0]}` : `radial-gradient(circle at 15% 20%, ${w.blobs[0]} 0, transparent 55%), radial-gradient(circle at 85% 35%, ${w.blobs[1]} 0, transparent 50%), radial-gradient(circle at 40% 100%, ${w.blobs[2]} 0, transparent 55%), linear-gradient(160deg, ${w.bg[0]}, ${w.bg[1]})`;
     const mark = (t) => grid.querySelectorAll('.wp-thumb').forEach((x) => x.classList.toggle('on', x === t));
     Z.wallpapers.forEach((w, i) => {
       const t = el('button', { class: 'wp-thumb' + (S.get('wallpaper') === i ? ' on' : '') + (w.light ? ' light' : ''), 'aria-label': w.name, style: { background: thumbBg(w) } }, [el('span', { text: w.name })]);
@@ -168,8 +168,9 @@
       page.appendChild(h3('Colours'));
       page.appendChild(list([switchRow('Colours from wallpaper', 'Pick the system accent from the wallpaper', 'seedFromWallpaper', () => sw.style.opacity = S.get('seedFromWallpaper') ? .4 : 1)]));
       const sw = el('div', { class: 'swatches', style: { padding: '14px 4px', opacity: S.get('seedFromWallpaper') ? .4 : 1, transition: 'opacity .3s' } });
-      [48, 30, 15, 345, 300, 265, 220, 195, 160, 120].forEach((h) => {
-        const b = el('button', { title: h === 48 ? 'Zurbax yellow' : '', class: 'swatch' + (!S.get('seedFromWallpaper') && S.get('seedHue') === h ? ' on' : ''), 'aria-label': 'Hue ' + h, style: { background: `conic-gradient(hsl(${h} 70% 55%) 0 50%, hsl(${h + 10} 30% 75%) 0 75%, hsl(${h + 60} 45% 70%) 0)` } });
+      // the accent: the one colour the monochrome design uses (badges, the running dot...)
+      [[2, 'Signal red'], [24, 'Orange'], [48, 'Zurbax yellow'], [140, 'Green'], [190, 'Cyan'], [215, 'Blue'], [265, 'Violet'], [320, 'Pink']].forEach(([h, name]) => {
+        const b = el('button', { title: name, class: 'swatch' + (!S.get('seedFromWallpaper') && S.get('seedHue') === h ? ' on' : ''), 'aria-label': name, style: { background: `radial-gradient(circle, hsl(${h} 84% 55%) 0 38%, var(--sc3) 40%)` } });
         b.addEventListener('click', () => { S.set('seedFromWallpaper', false); S.set('seedHue', h); sw.style.opacity = 1; sw.querySelectorAll('.swatch').forEach((x) => x.classList.toggle('on', x === b)); });
         sw.appendChild(b);
       });
@@ -177,7 +178,7 @@
       page.appendChild(list([
         segRow('Theme', 'Auto follows your system', 'dark', [['light', 'Light'], ['auto', 'Auto'], ['dark', 'Dark']]),
         segRow('Colour intensity', null, 'accentChroma', [[0.6, 'Calm'], [1, 'Normal'], [1.3, 'Vivid']]),
-        switchRow('Themed icons', 'App icons follow the accent colour', 'themedIcons'),
+        switchRow('Monochrome icons', 'App icons in black and white, like the rest of the system', 'themedIcons'),
         switchRow('Live wallpaper', 'Slow drifting colours. Pauses when a window is maximised', 'liveWallpaper'),
         switchRow('Desktop shortcuts', null, 'desktopIcons'),
       ]));

@@ -15,6 +15,8 @@
     st.setProperty('--wp-1', w.blobs[0]); st.setProperty('--wp-2', w.blobs[1]); st.setProperty('--wp-3', w.blobs[2]);
     body.classList.toggle('wp-light', !!w.light);
     body.classList.toggle('wp-photo', !!w.img);
+    body.classList.toggle('wp-dots', !!w.dots);
+    if (w.dots) st.setProperty('--wp-dot', w.dots);
     const ph = $('#wallpaper .photo');
     if (w.img) {
       // fade the new photo in only once it has loaded (no flash of half-drawn image)

@@ -37,9 +37,9 @@
   /* -------------------------------------------------------------- settings */
   const DEFAULTS = {
     dark: 'dark',          // 'auto' | 'light' | 'dark' (Zurbax starts dark)
-    wallpaper: 0,
+    wallpaper: 9,          // Dot Matrix
     seedFromWallpaper: false,
-    seedHue: 48,          // Zurbax yellow
+    seedHue: 2,            // the one accent colour: signal red
     accentChroma: 1,       // 0.6 muted .. 1.3 vivid
     animSpeed: 1,          // 0 = off, .5 fast, 1 normal, 1.5 relaxed
     liveWallpaper: true,
@@ -66,6 +66,15 @@
     privateNotifs: false,
   };
   let settings = Object.assign({}, DEFAULTS, Z.store.get('settings', {}));
+  // One-time move to the monochrome "dot" design: red accent, dot wallpaper.
+  // (Settings are saved whole, so older installs still carry the old yellow.)
+  if (settings.design !== 2) {
+    if (settings.seedHue === 48) settings.seedHue = 2;
+    if (settings.wallpaper === 0) settings.wallpaper = 9;
+    settings.seedFromWallpaper = false;
+    settings.design = 2;
+    Z.store.set('settings', settings);
+  }
   Z.settings = {
     get: (k) => settings[k],
     all: () => Object.assign({}, settings),
@@ -97,6 +106,8 @@
     { name: 'Midnight', hue: 230, bg: ['#05070d', '#111827'], blobs: ['#3949ab', '#00838f', '#5e35b1'] },
     { name: 'Sunset Sand', hue: 40, bg: ['#3a1f10', '#6b3a1a'], blobs: ['#ffb74d', '#e57373', '#ffd54f'] },
     { name: 'Mint Paper', hue: 165, bg: ['#e0f7f1', '#c8eee3'], blobs: ['#80cbc4', '#a5d6a7', '#81d4fa'], light: true },
+    { name: 'Dot Matrix', hue: 2, dots: '#2b2b2b', bg: ['#000000', '#000000'], blobs: ['#000', '#000', '#000'] },
+    { name: 'Dot Paper', hue: 2, dots: '#c9c9c9', bg: ['#f2f2f2', '#f2f2f2'], blobs: ['#fff', '#fff', '#fff'], light: true },
   ];
 
   /* ------------------------------------------------------------ theming */
@@ -122,49 +133,38 @@
     return settings.seedHue;
   };
 
-  // Tonal palette derived from one seed hue (Material-You-like dynamic colour).
+  // The "dot" design: black / white surfaces, white (or black) for primary
+  // actions and "on" states, and one accent colour (red unless changed) for
+  // the small things that need to stand out: badges, the running dot, alerts.
   Z.applyTheme = function () {
     const h = Z.seedHue();
     const c = settings.accentChroma;
     const dark = Z.isDark();
     const hc = settings.highContrast;
+    const accent = hsl(h, 84 * c, dark ? 55 : 46);
     const t = dark ? {
-      primary: hsl(h, 75 * c, 80), onPrimary: hsl(h, 60 * c, 18),
-      primaryContainer: hsl(h, 45 * c, 30), onPrimaryContainer: hsl(h, 85 * c, 92),
-      secondary: hsl(h + 10, 25 * c, 78), secondaryContainer: hsl(h + 10, 18 * c, 26), onSecondaryContainer: hsl(h + 10, 30 * c, 90),
-      tertiary: hsl(h + 60, 45 * c, 80), tertiaryContainer: hsl(h + 60, 30 * c, 28), onTertiaryContainer: hsl(h + 60, 50 * c, 92),
-      surface: hsl(h, 12, 7), surfaceDim: hsl(h, 12, 6), surfaceBright: hsl(h, 10, 22),
-      sc0: hsl(h, 12, 5), sc1: hsl(h, 11, 10), sc2: hsl(h, 10, 12.5), sc3: hsl(h, 10, 16), sc4: hsl(h, 10, 20),
-      onSurface: hsl(h, 15, hc ? 98 : 91), onSurfaceVariant: hsl(h, 10, hc ? 88 : 76),
-      outline: hsl(h, 8, hc ? 70 : 56), outlineVariant: hsl(h, 8, 28),
-      error: '#ffb4ab', onError: '#690005', scrim: 'rgba(0,0,0,.5)', shadow: 'rgba(0,0,0,.45)',
+      primary: '#ffffff', onPrimary: '#000000',
+      primaryContainer: '#2b2b2b', onPrimaryContainer: '#ffffff',
+      secondary: '#bdbdbd', secondaryContainer: '#1b1b1b', onSecondaryContainer: '#f2f2f2',
+      tertiary: accent, tertiaryContainer: hsl(h, 55 * c, 15), onTertiaryContainer: hsl(h, 90, 88),
+      accent, onAccent: '#ffffff',
+      surface: '#000000', surfaceDim: '#000000', surfaceBright: '#2a2a2a',
+      sc0: '#000000', sc1: '#0d0d0d', sc2: '#141414', sc3: '#1c1c1c', sc4: '#262626',
+      onSurface: hc ? '#ffffff' : '#f2f2f2', onSurfaceVariant: hc ? '#cfcfcf' : '#8e8e8e',
+      outline: hc ? '#a0a0a0' : '#5c5c5c', outlineVariant: hc ? '#474747' : '#262626',
+      error: accent, onError: '#ffffff', scrim: 'rgba(0,0,0,.62)', shadow: 'rgba(0,0,0,0)',
     } : {
-      primary: hsl(h, 55 * c, 40), onPrimary: '#ffffff',
-      primaryContainer: hsl(h, 85 * c, 90), onPrimaryContainer: hsl(h, 60 * c, 14),
-      secondary: hsl(h + 10, 18 * c, 40), secondaryContainer: hsl(h + 10, 35 * c, 89), onSecondaryContainer: hsl(h + 10, 30 * c, 14),
-      tertiary: hsl(h + 60, 35 * c, 38), tertiaryContainer: hsl(h + 60, 60 * c, 90), onTertiaryContainer: hsl(h + 60, 40 * c, 14),
-      surface: hsl(h, 30, 98), surfaceDim: hsl(h, 14, 87), surfaceBright: hsl(h, 30, 98),
-      sc0: '#ffffff', sc1: hsl(h, 30, 96), sc2: hsl(h, 22, 94), sc3: hsl(h, 18, 91.5), sc4: hsl(h, 16, 89),
-      onSurface: hsl(h, 12, hc ? 4 : 11), onSurfaceVariant: hsl(h, 8, hc ? 18 : 30),
-      outline: hsl(h, 6, hc ? 30 : 48), outlineVariant: hsl(h, 10, 80),
-      error: '#ba1a1a', onError: '#ffffff', scrim: 'rgba(0,0,0,.32)', shadow: 'rgba(20,20,40,.18)',
+      primary: '#000000', onPrimary: '#ffffff',
+      primaryContainer: '#dedede', onPrimaryContainer: '#000000',
+      secondary: '#4a4a4a', secondaryContainer: '#e8e8e8', onSecondaryContainer: '#101010',
+      tertiary: accent, tertiaryContainer: hsl(h, 90, 93), onTertiaryContainer: hsl(h, 70, 22),
+      accent, onAccent: '#ffffff',
+      surface: '#f2f2f2', surfaceDim: '#e6e6e6', surfaceBright: '#ffffff',
+      sc0: '#ffffff', sc1: '#ffffff', sc2: '#f6f6f6', sc3: '#ececec', sc4: '#e1e1e1',
+      onSurface: '#0b0b0b', onSurfaceVariant: hc ? '#262626' : '#6a6a6a',
+      outline: hc ? '#4a4a4a' : '#9b9b9b', outlineVariant: hc ? '#9b9b9b' : '#dadada',
+      error: accent, onError: '#ffffff', scrim: 'rgba(0,0,0,.28)', shadow: 'rgba(0,0,0,0)',
     };
-    // Yellow/amber seeds need their own tones: pure HSL yellow is either washed
-    // out (dark theme) or unreadable as text on white (light theme).
-    const hn = ((h % 360) + 360) % 360;
-    if (hn >= 35 && hn <= 70) {
-      Object.assign(t, dark ? {
-        primary: hsl(h, 98 * c, 62), onPrimary: hsl(h - 10, 90, 10),
-        primaryContainer: hsl(h - 4, 70 * c, 22), onPrimaryContainer: hsl(h, 100, 86),
-        secondary: hsl(h, 30, 76), secondaryContainer: hsl(h - 6, 22, 22), onSecondaryContainer: hsl(h, 60, 88),
-        tertiary: hsl(h - 22, 90 * c, 68), tertiaryContainer: hsl(h - 22, 45, 24), onTertiaryContainer: hsl(h - 22, 90, 88),
-      } : {
-        primary: hsl(h - 6, 90 * c, 34), onPrimary: '#ffffff',
-        primaryContainer: hsl(h, 100, 72), onPrimaryContainer: hsl(h - 10, 80, 12),
-        secondaryContainer: hsl(h, 70, 88), onSecondaryContainer: hsl(h - 10, 50, 14),
-        tertiary: hsl(h - 22, 80 * c, 40), tertiaryContainer: hsl(h - 22, 95, 86), onTertiaryContainer: hsl(h - 22, 70, 14),
-      });
-    }
     const r = document.documentElement.style;
     Object.keys(t).forEach((k) => r.setProperty('--' + k.replace(/[A-Z]/g, (m) => '-' + m.toLowerCase()), t[k]));
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
@@ -306,7 +306,7 @@
     return `<svg class="zlogo" viewBox="0 0 1640 1640" width="${size}" height="${size}" aria-hidden="true">` +
       (o.fill ? `<circle cx="820" cy="820" r="800" fill="${o.fill}"/>` : '') +
       (o.noRing ? '' : `<circle cx="820" cy="820" r="759" fill="none" stroke="${ring}" stroke-width="100"/>`) +
-      `<path d="${LOGO_Z}" fill="${o.z || '#FDBC5C'}"/></svg>`;
+      `<path d="${LOGO_Z}" fill="${o.z || 'var(--accent, #FDBC5C)'}"/></svg>`;
   };
 
   /* ------------------------------------------------------------- helpers */

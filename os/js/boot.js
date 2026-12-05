@@ -82,9 +82,9 @@
     const cw = g.measureText('M').width;
     const rows = Math.floor((H - 20) / lh), cols = Math.floor((W - 24) / cw);
     const X0 = 12, Y0 = 10;
-
+    // Digit sprites in a few shades of white and grey (drawImage is far cheaper than fillText).
     // Digit sprites in a few shades of yellow (drawImage is far cheaper than fillText).
-    const shades = ['#fff7c2', '#ffe14d', '#ffc61a', '#e0a400', '#a87800', '#6b4c00'];
+    const shades = ['#ffffff', '#e6e6e6', '#bdbdbd', '#8a8a8a', '#5a5a5a', '#333333'];
     const sprite = {};
     ['0', '1'].forEach((d) => shades.forEach((c, i) => {
       const s = document.createElement('canvas'); s.width = Math.ceil(cw * dpr); s.height = Math.ceil(lh * dpr);
@@ -107,7 +107,7 @@
         if (m) {
           g.fillStyle = '#6f6a5c'; g.fillText(m[1], X0, y);
           const rest = m[2];
-          g.fillStyle = /zinit|Zurbax|zurbax/.test(rest) ? '#ffd84a' : /error|fail/i.test(rest) ? '#ff8a80' : '#cfcac0';
+          g.fillStyle = /zinit|Zurbax|zurbax/.test(rest) ? '#ff4136' : /error|fail/i.test(rest) ? '#ff8a80' : '#cfcfcf';
           g.fillText(rest, X0 + m[1].length * cw, y);
         } else { g.fillStyle = '#cfcac0'; g.fillText(l, X0, y); }
       });
@@ -173,7 +173,7 @@
       // version appears (no fade) once the word has formed
       if (settled / word.length > 0.85) {
         g.font = `500 11px 'Zurbax Sans', system-ui, sans-serif`;
-        g.fillStyle = '#ffd84a'; g.textBaseline = 'top';
+        g.fillStyle = '#ffffff'; g.textBaseline = 'top';
         g.fillText('OS 1.0 · Chill', badge.x, badge.y + 4);
         g.font = font;
       }
@@ -254,7 +254,7 @@
         if (h.row >= mrows) continue;
         for (let j = 0; j < 4; j++) {
           const y = h.y - j * MR; if (y < -MR) break;
-          g.fillStyle = j === 0 ? '#fff7c2' : j === 1 ? '#ffd84a' : '#a87800';
+          g.fillStyle = j === 0 ? '#ffffff' : j === 1 ? '#bdbdbd' : '#4a4a4a';
           g.fillText(Math.random() < 0.5 ? '0' : '1', c * MC, y);
         }
       }
@@ -278,7 +278,7 @@
       // bright scan line of digits at the edge
       g.font = mfont;
       for (let c = 0; c < mcols; c += 1) {
-        g.fillStyle = Math.random() < 0.5 ? '#fff7c2' : '#ffd84a';
+        g.fillStyle = Math.random() < 0.85 ? '#ffffff' : '#ff4136';
         g.fillText(Math.random() < 0.5 ? '0' : '1', c * MC, y - MR);
       }
       g.font = font;
