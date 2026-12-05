@@ -1,0 +1,105 @@
+# Builds Zurbax OS on the Bazzite base (bazzite/Containerfile) for NVIDIA and
+# for AMD/Intel graphics. The images are built and tested on the runner only
+# (nothing is pushed to a registry). With "[iso]" in the commit message it also
+# makes installer ISOs; with "[vm]" a test disk image (qcow2). Those are
+# uploaded to gofile.io and the links printed in the job summary.
+name: Zurbax OS on Bazzite
+on:
+  push:
+    branches: ['claude/**', 'bazzite-build-*']
+    paths:
+      - 'bazzite/**'
+      - 'os/**'
+      - 'distro/package/zurbax-shell/**'
+      - 'distro/package/zurbax-tools/**'
+      - 'distro/package/zurbax-sway/**'
+      - 'distro/package/zurbax-fonts/**'
+      - '.github/workflows/zurbax-bazzite.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: nvidia
+            base: ghcr.io/ublue-os/bazzite-nvidia-open:stable
+          - name: amd
+            base: ghcr.io/ublue-os/bazzite:stable
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      IMAGE: localhost/zurbax:${{ matrix.name }}
+    steps:
+      - name: Make room
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost /usr/local/.ghcup || true
+          sudo docker image prune -af >/dev/null 2>&1 || true
+          # podman's storage on the bigger disk
+          sudo mkdir -p /mnt/containers /var/lib/containers
+          sudo mount --bind /mnt/containers /var/lib/containers
+          df -h / /mnt
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: |
+          sudo podman build --pull=newer -f bazzite/Containerfile \
+            --build-arg BASE_IMAGE=${{ matrix.base }} -t "$IMAGE" .
+          sudo podman images
+      - name: Check the image
+        run: |
+          r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
+          r 'sway --version; foot --version | head -1; firefox --version; python3 -m py_compile /usr/bin/zurbax-hostd && echo hostd ok'
+          r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
+          r 'systemctl is-enabled zurbax-autologin.service; ls /etc/sddm.conf.d /usr/lib/sddm/sddm.conf.d 2>/dev/null; rpm -q sddm gdm 2>/dev/null || true'
+          r 'rpm -q kernel kernel-core 2>/dev/null | head -2; ls /usr/lib/modules'
+      - name: Disk image settings
+        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
+        run: |
+          mkdir -p output
+          # test disk images get a login (user zurbax, password zurbax); the
+          # installer ISO asks for your own account instead
+          cat > config-vm.toml <<'EOF'
+          [[customizations.user]]
+          name = "zurbax"
+          password = "zurbax"
+          groups = ["wheel"]
+          EOF
+          cat > config-iso.toml <<'EOF'
+          [customizations.installer.kickstart]
+          contents = """
+          graphical
+          """
+          EOF
+      - name: Test disk image (qcow2)
+        if: contains(github.event.head_commit.message, '[vm]') && matrix.name == 'amd'
+        run: |
+          sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            -v "$PWD/output":/output -v "$PWD/config-vm.toml":/config.toml:ro \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type qcow2 --rootfs btrfs --use-librepo=True "$IMAGE"
+          sudo find output -type f -exec ls -l {} \;
+      - name: Installer ISO
+        if: contains(github.event.head_commit.message, '[iso]')
+        run: |
+          sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
+            -v /var/lib/containers/storage:/var/lib/containers/storage \
+            -v "$PWD/output":/output -v "$PWD/config-iso.toml":/config.toml:ro \
+            quay.io/centos-bootc/bootc-image-builder:latest \
+            --type anaconda-iso --rootfs btrfs --use-librepo=True "$IMAGE"
+          sudo find output -type f -exec ls -l {} \;
+      - name: Upload
+        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
+        run: |
+          set -e
+          for f in $(sudo find output -type f \( -name '*.iso' -o -name '*.qcow2' \)); do
+            case "$f" in *.iso) dest="zurbax-os-bazzite-${{ matrix.name }}.iso" ;; *) dest="zurbax-os-bazzite-${{ matrix.name }}-test.qcow2" ;; esac
+            sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
+            sha=$(sha256sum "$dest" | cut -d' ' -f1)
+            r=$(curl -sS --fail-with-body -F "file=@$dest" https://upload.gofile.io/uploadfile)
+            link=$(printf '%s' "$r" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["downloadPage"])')
+            echo "$dest $link sha256=$sha"
+            echo "- \`$dest\`: $link (sha256 \`$sha\`)" >> "$GITHUB_STEP_SUMMARY"
+            rm -f "$dest"
+          done

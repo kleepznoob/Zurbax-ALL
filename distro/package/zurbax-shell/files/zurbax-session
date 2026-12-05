@@ -7,7 +7,10 @@ export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=Zurbax:sway
 export XDG_SESSION_DESKTOP=zurbax
 export MOZ_ENABLE_WAYLAND=1
-export LIBSEAT_BACKEND=seatd
+# On the Zurbax base seatd hands out the GPU; on systemd systems (Bazzite base)
+# logind does, and the display manager has already set up the session.
+SYSTEMD=0; [ -d /run/systemd/system ] && SYSTEMD=1
+[ "$SYSTEMD" = 1 ] || export LIBSEAT_BACKEND=seatd
 export QT_QPA_PLATFORM=wayland
 export GDK_BACKEND=wayland,x11
 export XCURSOR_THEME=Adwaita XCURSOR_SIZE=24
@@ -47,7 +50,12 @@ if [ "$(cat /run/zurbax/gpu-driver 2>/dev/null)" = nvidia ]; then
 	SWAY_EXTRA="--unsupported-gpu"
 	export GBM_BACKEND=nvidia-drm __GLX_VENDOR_LIBRARY_NAME=nvidia
 fi
-dbus-run-session -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+if [ "$SYSTEMD" = 1 ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+	# the user's systemd bus already exists: portals, PipeWire and Flatpak live there
+	sway $SWAY_EXTRA -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+else
+	dbus-run-session -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf >"$HOME/.cache/zurbax/session.log" 2>&1
+fi
 rc=$?
 if [ $(( $(date +%s) - start )) -lt 15 ] && [ ! -e "$SW" ] && [ -z "$WLR_RENDERER" ]; then
 	touch "$SW"

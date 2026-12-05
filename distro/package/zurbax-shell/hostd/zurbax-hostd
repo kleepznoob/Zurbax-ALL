@@ -146,6 +146,12 @@ def any_path(path):
 def is_live():
     return "zurbax.live" in read_file("/proc/cmdline")
 
+
+# Zurbax runs either on its own base (zinit, iwd) or on top of Bazzite (systemd,
+# NetworkManager, logind). These pick the right tools; the shell sees no difference.
+SYSTEMD = os.path.isdir("/run/systemd/system")
+NMCLI = shutil.which("nmcli")
+
 # ------------------------------------------------------------------ events
 
 _events = []
@@ -682,11 +688,57 @@ def set_brightness(value):
         with open(os.path.join(d, "brightness"), "w") as f:
             f.write(str(max(1, mx * pct // 100)))
     except OSError as e:
+        if shutil.which("brightnessctl"):   # systemd systems: logind sets it for the user
+            run(["brightnessctl", "-q", "set", "%d%%" % pct])
+            return {"ok": True}
         raise ApiError("Cannot set brightness: " + e.strerror, 500)
     return {"ok": True}
 
 
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+
+
+def nm_split(line):
+    """nmcli -t -e yes: fields split on ':' with '\\:' and '\\\\' escaped."""
+    out, cur, i = [], "", 0
+    while i < len(line):
+        c = line[i]
+        if c == "\\" and i + 1 < len(line):
+            cur += line[i + 1]
+            i += 2
+            continue
+        if c == ":":
+            out.append(cur)
+            cur = ""
+        else:
+            cur += c
+        i += 1
+    out.append(cur)
+    return out
+
+
+def nm_wifi_scan():
+    try:
+        run(["nmcli", "device", "wifi", "rescan"], timeout=10)
+        time.sleep(1.5)
+    except ApiError:
+        pass   # rescans are rate-limited; the last list is still good
+    out = run(["nmcli", "-t", "-e", "yes", "-f", "IN-USE,SSID,SECURITY,SIGNAL", "device", "wifi", "list", "--rescan", "no"], timeout=10)
+    nets, seen = [], {}
+    for line in out.splitlines():
+        f = nm_split(line)
+        if len(f) < 4 or not f[1]:
+            continue
+        n = {"ssid": f[1], "secure": f[2] not in ("", "--"), "signal": int(f[3]) if f[3].isdigit() else 0, "connected": f[0].strip() == "*"}
+        old = seen.get(n["ssid"])
+        if old is None:
+            seen[n["ssid"]] = n
+            nets.append(n)
+        else:   # one entry per network name (several access points)
+            old["connected"] = old["connected"] or n["connected"]
+            old["signal"] = max(old["signal"], n["signal"])
+    nets.sort(key=lambda n: (not n["connected"], -n["signal"]))
+    return {"networks": nets}
 
 
 def wifi_dev():
@@ -699,6 +751,8 @@ def wifi_dev():
 
 
 def wifi_scan():
+    if NMCLI:
+        return nm_wifi_scan()
     dev = wifi_dev()
     try:
         run(["iwctl", "station", dev, "scan"], timeout=8)
@@ -718,6 +772,9 @@ def wifi_scan():
 def wifi_connect(ssid, pw):
     if not isinstance(ssid, str) or not ssid or len(ssid) > 64:
         raise ApiError("bad network name")
+    if NMCLI:
+        run(["nmcli", "-w", "30", "device", "wifi", "connect", ssid] + (["password", pw] if pw else []), timeout=40)
+        return {"ok": True}
     dev = wifi_dev()
     cmd = ["iwctl"] + (["--passphrase", pw] if pw else []) + ["station", dev, "connect", ssid]
     run(cmd, timeout=30)
@@ -725,6 +782,9 @@ def wifi_connect(ssid, pw):
 
 
 def wifi_power(on):
+    if NMCLI:
+        run(["nmcli", "radio", "wifi", "on" if on else "off"])
+        return {"ok": True}
     dev = wifi_dev()
     run(["iwctl", "device", dev, "set-property", "Powered", "on" if on else "off"])
     return {"ok": True}
@@ -1605,6 +1665,8 @@ def care(action):
     if action == "clean":
         return json.loads(run(["zurbax", "clean", "--json"], timeout=120))
     if action == "update":
+        if not shutil.which("zpkg"):
+            return {"updates": [], "note": "This edition of Zurbax OS updates by installing a newer Zurbax ISO over it. Your apps from the Store update from the Store."}
         return json.loads(run(["zpkg", "check", "--json"], timeout=60))
     raise ApiError("bad action")
 
@@ -1735,6 +1797,9 @@ def store_launch(app_id):
 
 
 def power(action):
+    if SYSTEMD and action in ("poweroff", "reboot", "suspend"):
+        run(["systemctl", action], timeout=15)   # logind lets the active user do this
+        return {"ok": True}
     if action in ("poweroff", "reboot"):
         run(["sudo", "-n", "/usr/bin/zctl", action])
     elif action == "suspend":

@@ -1,0 +1,3 @@
+# Zurbax OS: the desktop's removable drives, time zone, performance mode and
+# firewall switches work without a password for administrators.
+%wheel ALL=(root) NOPASSWD: /usr/libexec/zurbax/zurbax-perf performance, /usr/libexec/zurbax/zurbax-perf balanced, /usr/libexec/zurbax/zurbax-mount, /usr/libexec/zurbax/zurbax-timezone

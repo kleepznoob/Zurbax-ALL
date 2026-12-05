@@ -1,0 +1,6 @@
+#!/bin/sh
+# zurbax-checkpass (Bazzite base): checks the lock-screen password of the user
+# running it. Reads one line from stdin; exit 0 if it is right.
+# Uses PAM's own setuid helper, which only checks the calling user's password.
+IFS= read -r pw || exit 1
+printf '%s\0' "$pw" | /usr/sbin/unix_chkpwd "$(id -un)" nonull

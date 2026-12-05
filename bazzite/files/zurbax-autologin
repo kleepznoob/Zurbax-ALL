@@ -1,0 +1,19 @@
+#!/bin/sh
+# zurbax-autologin: start the Zurbax session straight after boot, without a
+# login screen (the Zurbax lock screen asks for the password when set).
+# Run before the display manager: logs in the first administrator account.
+user=$(getent group wheel | cut -d: -f4 | tr ',' '\n' | while read -r u; do
+	[ -n "$u" ] || continue
+	uid=$(id -u "$u" 2>/dev/null) || continue
+	[ "$uid" -ge 1000 ] && { echo "$u"; break; }
+done)
+[ -n "$user" ] || user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')
+[ -n "$user" ] || exit 0
+mkdir -p /etc/sddm.conf.d
+cat >/etc/sddm.conf.d/zz-zurbax.conf <<EOC
+# written at boot by zurbax-autologin
+[Autologin]
+User=$user
+Session=zurbax.desktop
+Relogin=true
+EOC

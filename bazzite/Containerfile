@@ -1,0 +1,31 @@
+# Zurbax OS on the Bazzite base.
+# Bazzite (Universal Blue, Fedora) provides the kernel, drivers, Secure Boot
+# keys and gaming setup; Zurbax is the only desktop you see.
+# Build from the repository root:
+#   podman build -f bazzite/Containerfile --build-arg BASE_IMAGE=ghcr.io/ublue-os/bazzite-nvidia-open:stable -t zurbax .
+ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
+ARG FEDORA=45
+
+# 1. sway 1.12 with the Zurbax title bar buttons, for the base's Fedora release
+FROM quay.io/fedora/fedora:${FEDORA} AS sway
+RUN dnf5 -y install --setopt=install_weak_deps=False \
+	gcc meson ninja-build pkgconf-pkg-config patch curl tar \
+	wlroots-devel wayland-devel wayland-protocols-devel libxkbcommon-devel \
+	json-c-devel pcre2-devel cairo-devel pango-devel gdk-pixbuf2-devel \
+	libinput-devel libevdev-devel libdrm-devel pixman-devel libxcb-devel xcb-util-wm-devel
+COPY distro/package/zurbax-sway/0001-zurbax-titlebar-buttons.patch /src/
+RUN cd /src && curl -fsSL -o sway.tar.gz https://github.com/swaywm/sway/releases/download/1.12/sway-1.12.tar.gz \
+	&& tar xzf sway.tar.gz && cd sway-1.12 && patch -p1 < ../0001-zurbax-titlebar-buttons.patch \
+	&& meson setup build --prefix=/usr --buildtype=release -Dwerror=false -Dman-pages=disabled \
+		-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=enabled \
+	&& ninja -C build sway/sway
+
+# 2. Bazzite + Zurbax
+FROM ${BASE_IMAGE}
+COPY --from=sway /src/sway-1.12/build/sway/sway /tmp/zurbax/sway
+COPY os /tmp/zurbax/os
+COPY distro/package /tmp/zurbax/distro/package
+COPY distro/board/zurbax/rootfs-overlay/etc /tmp/zurbax/distro/board/zurbax/rootfs-overlay/etc
+COPY bazzite /tmp/zurbax/bazzite
+RUN bash /tmp/zurbax/bazzite/build.sh && rm -rf /tmp/zurbax && dnf5 clean all && ostree container commit
+RUN bootc container lint || true

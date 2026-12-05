@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Zurbax OS
+Comment=The Zurbax OS desktop
+Exec=/usr/bin/zurbax-session
+Type=Application
+DesktopNames=Zurbax;sway
