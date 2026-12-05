@@ -27,5 +27,5 @@ COPY os /tmp/zurbax/os
 COPY distro/package /tmp/zurbax/distro/package
 COPY distro/board/zurbax/rootfs-overlay/etc /tmp/zurbax/distro/board/zurbax/rootfs-overlay/etc
 COPY bazzite /tmp/zurbax/bazzite
-RUN bash /tmp/zurbax/bazzite/build.sh && rm -rf /tmp/zurbax && dnf5 clean all && ostree container commit
+RUN bash /tmp/zurbax/bazzite/build.sh && rm -rf /tmp/zurbax && dnf5 clean all
 RUN bootc container lint || true
