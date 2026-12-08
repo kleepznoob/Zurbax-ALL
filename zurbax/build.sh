@@ -73,7 +73,7 @@ say "base and KDE apps out of the app list"
 for f in /usr/share/applications/*.desktop; do
 	n=$(basename "$f" .desktop)
 	case "$n" in
-		org.kde.*|kde-*|kcm_*|*plasma*|bazzite*|*ujust*|steamos*|systemsettings|*sddm*|*yafti*|waydroid*|*IBus*|ibus*|htop|nvtop|btop|org.gnome.Ptyxis|foot|footclient|foot-server)
+		org.kde.*|kde-*|kcm_*|*plasma*|*bazzite*|bbrew|discourse|*ujust*|steamos*|systemsettings|*sddm*|*yafti*|waydroid*|*IBus*|ibus*|htop|nvtop|btop|org.gnome.Ptyxis|foot|footclient|foot-server)
 			grep -q '^NoDisplay=true' "$f" || { echo "hiding $n"; sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; } ;;
 	esac
 done
@@ -86,23 +86,27 @@ say "the base out of reach"
 # The base stays only as the base: kernel, drivers, Secure Boot key and the
 # services that set up the hardware. Everything a user could open, run or see
 # goes: its command tool (ujust) and recipes, its setup portal, its first-boot
-# app installer and autostart entries. Base tools that system services still
-# call stay, but only root can run them.
+# app installer and autostart entries. Its own tools go when nothing refers to
+# them; its command tool and rollback helper are root only; tools that apps or
+# services use (Steam starts through bazzite-steam) stay.
 inuse() {   # does anything the system runs refer to this tool?
 	grep -rlsF --exclude="$(basename "$1")" "$(basename "$1")" \
 		/usr/lib/systemd/system /usr/lib/systemd/user /usr/libexec /usr/lib/udev /usr/bin /usr/sbin 2>/dev/null | grep -q .
 }
-for f in /usr/bin/ujust /usr/bin/ujust-* /usr/bin/yafti /usr/bin/*bazzite* /usr/bin/*ublue*; do
+for f in /usr/bin/ujust /usr/bin/ujust-* /usr/bin/*yafti* /usr/bin/*bazzite* /usr/bin/*ublue*; do
 	[ -e "$f" ] || continue
-	if inuse "$f"; then
-		echo "root only (the system uses it): $f"; chmod 0700 "$f"
+	if grep -qsF "$(basename "$f")" /usr/share/applications/*.desktop; then
+		echo "kept (an app starts with it): $f"   # e.g. Steam starts through bazzite-steam
+	elif case "$f" in */ujust|*-rollback-helper) true ;; *) false ;; esac; then
+		echo "root only: $f"; chmod 0700 "$f"
+	elif inuse "$f"; then
+		echo "kept (the system uses it): $f"
 	else
 		echo "removing $f"; rm -f "$f"
 	fi
 done
-for f in /usr/libexec/*bazzite* /usr/libexec/*ublue*; do   # system helpers: root only
-	if [ -e "$f" ]; then echo "root only: $f"; chmod -R go-rwx "$f"; fi
-done
+# /usr/libexec helpers are not commands anyone types; services (some run as
+# the user, like the NVIDIA runtime sync for Flatpak apps) still need them.
 [ -e /usr/bin/ujust ] || rm -rf /usr/share/ublue-os/just /usr/share/bash-completion/completions/ujust \
 	/usr/share/fish/vendor_completions.d/ujust.fish /usr/share/zsh/site-functions/_ujust
 [ -e /usr/bin/yafti ] || rm -rf /usr/share/yafti
@@ -111,7 +115,9 @@ for u in bazzite-flatpak-manager.service ublue-flatpak-manager.service yafti.ser
 	if [ -e /usr/lib/systemd/system/$u ]; then echo "masking $u"; ln -sf /dev/null /etc/systemd/system/$u; fi
 done
 for d in /usr/lib/systemd/user /etc/systemd/user; do
-	for u in $d/*bazzite* $d/*ublue* $d/*yafti*; do
+	# its per-user first-login setup and its announcements; its fixes and the
+	# NVIDIA Flatpak runtime sync keep running
+	for u in $d/bazzite-user-setup.service $d/*yafti* $d/*announcement*; do
 		[ -e "$u" ] || continue
 		echo "masking user unit $(basename "$u")"; mkdir -p /etc/systemd/user; ln -sf /dev/null "/etc/systemd/user/$(basename "$u")"
 	done
