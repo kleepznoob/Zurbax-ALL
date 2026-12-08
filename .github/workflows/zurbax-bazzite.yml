@@ -108,14 +108,12 @@ jobs:
           %post --nochroot --log=/mnt/sysimage/root/zurbax-apps.log
           # the apps from the ISO (zurbax-apps): installed offline into the new system
           T=/mnt/sysimage; SRC=/run/install/repo/zurbax-apps
-          if [ -d "$SRC/repo" ] && [ -x "$T/usr/bin/flatpak" ]; then
+          if [ -d "$SRC/.ostree/repo" ] && [ -x "$T/usr/bin/flatpak" ]; then
             mkdir -p "$T/run/zurbax-apps" && mount --bind "$SRC" "$T/run/zurbax-apps"
             for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
-            chroot "$T" flatpak remote-add --system --if-not-exists --no-gpg-verify zurbax-media file:///run/zurbax-apps/repo || :
-            chroot "$T" sh -c 'flatpak install --system -y --noninteractive zurbax-media $(cat /run/zurbax-apps/apps.list) $(cat /run/zurbax-apps/extra.list)' || :
-            # updates for these apps come from Flathub from now on
-            cp "$SRC/flathub.gpg" "$T/tmp/flathub.gpg" 2>/dev/null || :
-            chroot "$T" flatpak remote-modify --system --url=https://dl.flathub.org/repo/ --gpg-import=/tmp/flathub.gpg zurbax-media || :
+            chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
+            # offline: flatpak takes everything from the copy on the ISO (its supported USB way)
+            chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/zurbax-apps/apps.list) $(cat /run/zurbax-apps/extra.list)' || :
             umount "$T/run/zurbax-apps" || :
           fi
           %end
