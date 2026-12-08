@@ -9,11 +9,21 @@ user=$(getent group wheel | cut -d: -f4 | tr ',' '\n' | while read -r u; do
 done)
 [ -n "$user" ] || user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')
 [ -n "$user" ] || exit 0
-mkdir -p /etc/sddm.conf.d
-cat >/etc/sddm.conf.d/zz-zurbax.conf <<EOC
+# Bazzite's login screen is SDDM or, on newer KDE, Plasma Login Manager (an
+# SDDM fork with its own config directory): set autologin for both.
+for d in /etc/sddm.conf.d /etc/plasmalogin.conf.d; do
+	mkdir -p "$d"
+	cat >"$d/zz-zurbax.conf" <<EOC
 # written at boot by zurbax-autologin
 [Autologin]
 User=$user
 Session=zurbax.desktop
 Relogin=true
 EOC
+done
+# a main config file is read last and wins over the directories: drop any
+# autologin settings of its own
+for f in /etc/sddm.conf /etc/plasmalogin.conf; do
+	[ -f "$f" ] && sed -i '/^\[Autologin\]/,/^\[/{/^\(User\|Session\)=/d}' "$f"
+done
+exit 0

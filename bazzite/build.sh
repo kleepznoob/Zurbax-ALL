@@ -63,6 +63,9 @@ done
 install -D -m 0755 $Z/bazzite/files/zurbax-autologin /usr/libexec/zurbax/zurbax-autologin
 install -D -m 0644 $Z/bazzite/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
 systemctl enable zurbax-autologin.service
+echo "display manager: $(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || echo none)"
+ls -d /usr/lib/sddm/sddm.conf.d /etc/sddm.conf* /usr/lib/plasmalogin* /etc/plasmalogin* /usr/share/plasmalogin* 2>/dev/null || true
+grep -rs -A3 '^\[Autologin\]' /etc/sddm.conf /etc/sddm.conf.d /usr/lib/sddm /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin* || true
 
 say "Bazzite and KDE apps out of the app list"
 # The apps stay installed (Bazzite's tools use some of them); they just don't
@@ -85,6 +88,7 @@ say "Zurbax name and look at boot"
 # Anti-Cheat checks) stay Bazzite's; ZURBAX_BASE records what's underneath.
 sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' -e 's/^ID=.*/ID=fedora/' /usr/lib/os-release
 grep -q '^ZURBAX_BASE=' /usr/lib/os-release || echo 'ZURBAX_BASE=bazzite' >> /usr/lib/os-release
+echo zurbax > /etc/hostname
 grep -E '^(NAME|PRETTY_NAME|ID|ID_LIKE|VERSION_ID)=' /usr/lib/os-release
 
 say "done"
