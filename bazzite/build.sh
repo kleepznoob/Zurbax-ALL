@@ -75,29 +75,9 @@ for f in /usr/share/applications/*.desktop; do
 	esac
 done
 
-say "apps, ready offline (bazzite/apps.txt)"
-# A read-only Flatpak installation inside /usr: part of the system image, so the
-# apps are there on the installed system right away, no download. Apps you add
-# from the Store go to your own installation as usual.
-FP=/usr/lib/zurbax-flatpak
-mkdir -p /etc/flatpak/installations.d $FP
-cat >/etc/flatpak/installations.d/zurbax.conf <<EOC
-[Installation "zurbax"]
-Path=$FP
-DisplayName=Zurbax OS apps
-StorageType=harddisk
-EOC
-flatpak remote-add --installation=zurbax --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-apps=$(grep -v '^\s*#' $Z/bazzite/apps.txt | grep -v '^\s*$' | tr '\n' ' ')
-flatpak install --installation=zurbax -y --noninteractive flathub $apps
-# NVIDIA: the Flatpak add-on matching this image's driver (games and Sober use it)
-if nv=$(rpm -q --qf '%{VERSION}\n' nvidia-driver 2>/dev/null || rpm -q --qf '%{VERSION}\n' xorg-x11-drv-nvidia 2>/dev/null); then
-	v=$(echo "$nv" | head -1 | tr . -)
-	flatpak install --installation=zurbax -y --noninteractive flathub "org.freedesktop.Platform.GL.nvidia-$v" "org.freedesktop.Platform.GL32.nvidia-$v" \
-		|| echo "no Flatpak NVIDIA add-on $v on Flathub yet"
-fi
-flatpak list --installation=zurbax --app --columns=application | wc -l
-du -sh $FP
+# Apps (bazzite/apps.txt) are not in the image: the installer ISO carries a
+# compressed copy and installs them at the end of the install (see
+# installer/mirror-apps.sh and the kickstart in the workflow).
 
 say "Zurbax name and look at boot"
 # ID=fedora: Bazzite is Fedora underneath, and the installer builder only knows

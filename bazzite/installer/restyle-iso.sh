@@ -25,7 +25,9 @@ done
 [ "$T" = "$R" ] || sudo umount "$W/mnt"
 sudo mksquashfs "$R" "$W/new.img" -comp xz -noappend -no-progress >/dev/null
 sudo rm -rf "$R" "$W/orig.img"
-xorriso -indev "$IN" -outdev "$OUT" -boot_image any replay -update "$W/new.img" "$sq" -commit
+extra=()
+[ -n "${APPS_DIR:-}" ] && extra=(-map "$APPS_DIR" /zurbax-apps)   # the apps copy (mirror-apps.sh)
+xorriso -indev "$IN" -outdev "$OUT" -boot_image any replay -update "$W/new.img" "$sq" "${extra[@]}" -commit
 sudo rm -rf "$W"
 command -v implantisomd5 >/dev/null && implantisomd5 --force "$OUT" || true
 ls -l "$OUT"

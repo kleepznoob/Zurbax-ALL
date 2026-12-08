@@ -40,7 +40,9 @@ jobs:
           # disks into one volume at /big.
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache /usr/local/share/boost \
             /usr/local/.ghcup /usr/lib/jvm /opt/microsoft /opt/google /opt/az /usr/local/share/powershell \
-            /usr/local/lib/node_modules /usr/share/swift /usr/local/share/chromium /opt/pipx || true
+            /usr/local/lib/node_modules /usr/share/swift /usr/local/share/chromium /opt/pipx \
+            /usr/share/miniconda /usr/local/julia* /usr/share/az_* /usr/local/aws-cli /usr/local/share/vcpkg \
+            /usr/lib/google-cloud-sdk /usr/share/kotlinc /opt/mssql-tools /etc/skel/.cargo /home/runner/.rustup || true
           sudo docker system prune -af >/dev/null 2>&1 || true
           sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
           df -h / /mnt
@@ -103,6 +105,20 @@ jobs:
             printf 'universalblue\\nuniversalblue\\n' | mokutil --import "$key" || :
           fi
           %end
+          %post --nochroot --log=/mnt/sysimage/root/zurbax-apps.log
+          # the apps from the ISO (zurbax-apps): installed offline into the new system
+          T=/mnt/sysimage; SRC=/run/install/repo/zurbax-apps
+          if [ -d "$SRC/repo" ] && [ -x "$T/usr/bin/flatpak" ]; then
+            mkdir -p "$T/run/zurbax-apps" && mount --bind "$SRC" "$T/run/zurbax-apps"
+            for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
+            chroot "$T" flatpak remote-add --system --if-not-exists --no-gpg-verify zurbax-media file:///run/zurbax-apps/repo || :
+            chroot "$T" sh -c 'flatpak install --system -y --noninteractive zurbax-media $(cat /run/zurbax-apps/apps.list) $(cat /run/zurbax-apps/extra.list)' || :
+            # updates for these apps come from Flathub from now on
+            cp "$SRC/flathub.gpg" "$T/tmp/flathub.gpg" 2>/dev/null || :
+            chroot "$T" flatpak remote-modify --system --url=https://dl.flathub.org/repo/ --gpg-import=/tmp/flathub.gpg zurbax-media || :
+            umount "$T/run/zurbax-apps" || :
+          fi
+          %end
           """
           EOF
       - name: Test disk image (qcow2)
@@ -130,15 +146,23 @@ jobs:
           mkdir -p /big/output && ln -sfn /big/output output
           sudo skopeo copy --dest-compress-format=zstd "containers-storage:$IMAGE" "oci-archive:output/zurbax.ociarchive"
           ls -l output
-      - name: Installer look (macOS style)
+      - name: Apps for the installer, and its look (macOS style)
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
-          # the image isn't needed any more: free its space for the restyled copy
+          # the NVIDIA driver's Flatpak add-on, matching the image
+          nv=$(sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "rpm -q --qf '%{VERSION}' nvidia-driver 2>/dev/null || rpm -q --qf '%{VERSION}' xorg-x11-drv-nvidia 2>/dev/null" || true)
+          extra=""; case "$nv" in [0-9]*) extra="org.freedesktop.Platform.GL.nvidia-$(echo "$nv" | tr . -)/x86_64/1.4" ;; esac
+          echo "NVIDIA: ${nv:-none} ${extra}"
+          # the image isn't needed any more: free its space for the apps and the ISO copy
           sudo podman system reset -f >/dev/null 2>&1 || true
-          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum >/dev/null
+          df -h /big
+          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum flatpak ostree >/dev/null
+          bash bazzite/installer/mirror-apps.sh bazzite/apps.txt /big/zurbax-apps $extra
+          df -h /big
           iso=$(sudo find /big/output -name '*.iso' | head -1)
-          RESTYLE_TMP=/big bash bazzite/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
-          sudo rm -f "$iso"
+          APPS_DIR=/big/zurbax-apps RESTYLE_TMP=/big bash bazzite/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
+          sudo rm -rf "$iso" /big/zurbax-apps
+          df -h /big
       - name: Installer screenshots
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
