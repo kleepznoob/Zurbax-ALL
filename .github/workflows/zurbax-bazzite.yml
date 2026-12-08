@@ -122,18 +122,61 @@ jobs:
           """
           EOF
       - name: Test disk image (qcow2)
-        if: contains(github.event.head_commit.message, '[vm]') && matrix.name == 'amd'
+        if: contains(github.event.head_commit.message, '[vm]')
         run: |
           sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             -v "$PWD/output":/output -v "$PWD/config-vm.toml":/config.toml:ro \
-            quay.io/centos-bootc/bootc-image-builder:latest \
+            quay.io/centos-bootc/bootc-image-builder@sha256:a829b782ecee4764edcac472d5672a76f20002143618fcfbd17dc1cc7319e642 \
             --type qcow2 --rootfs btrfs --use-librepo=True "$IMAGE"
           sudo find output -type f -exec ls -l {} \;
+      - name: Boot it in a VM and take screenshots
+        if: contains(github.event.head_commit.message, '[vm]')
+        run: |
+          sudo podman system reset -f >/dev/null 2>&1 || true
+          sudo apt-get -qq update && sudo apt-get -qq install -y qemu-system-x86 qemu-utils python3-pil >/dev/null
+          acc=tcg; [ -e /dev/kvm ] && { sudo chmod 666 /dev/kvm; acc=kvm; }; echo "accel: $acc"
+          disk=$(sudo find /big/output -name '*.qcow2' | head -1); sudo chmod a+rw "$disk"
+          mkdir -p shots
+          qemu-system-x86_64 -accel $acc -cpu host -m 8192 -smp 4 -drive file="$disk",if=virtio \
+            -vga virtio -device qemu-xhci -device usb-tablet -nic user,model=virtio-net-pci \
+            -display none -qmp unix:qmp.sock,server,nowait -serial file:serial.log -daemonize
+          cat > qmp.py <<'PY'
+          import json, socket, sys, time
+          def q(cmd, **a):
+              s = socket.socket(socket.AF_UNIX); s.connect("qmp.sock"); f = s.makefile("rw")
+              f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
+              f.write(json.dumps({"execute": cmd, "arguments": a}) + "\n"); f.flush(); r = f.readline(); s.close(); return r
+          def key(*ks):
+              ev = [{"type": "qcode", "data": k} for k in ks]
+              q("input-send-event", events=[{"type": "key", "data": {"down": True, "key": k}} for k in ev])
+              time.sleep(.08)
+              q("input-send-event", events=[{"type": "key", "data": {"down": False, "key": k}} for k in reversed(ev)])
+          def shot(name):
+              from PIL import Image
+              q("screendump", filename="/tmp/s.ppm"); time.sleep(1)
+              Image.open("/tmp/s.ppm").save("shots/" + name + ".png")
+          a = sys.argv[1:]
+          if a[0] == "shot": shot(a[1])
+          elif a[0] == "key": key(*a[1:])
+          PY
+          t=0; for at in 45 90 150 240; do sleep $((at - t)); t=$at; python3 qmp.py shot "boot-$at"; done
+          # Ctrl+Alt+T: the terminal; then Super+E: Files; then Firefox through Super (launcher)
+          python3 qmp.py key ctrl alt t; sleep 20; python3 qmp.py shot terminal
+          python3 qmp.py key meta_l; sleep 8; python3 qmp.py shot launcher
+          python3 qmp.py key esc; python3 qmp.py key meta_l e; sleep 12; python3 qmp.py shot files
+          tail -c 6000 serial.log > shots/serial-tail.txt || true
+          ls -l shots
+      - uses: actions/upload-artifact@v4
+        if: contains(github.event.head_commit.message, '[vm]')
+        with:
+          name: vm-screenshots-${{ matrix.name }}
+          path: shots/*
+          retention-days: 5
       - name: Installer ISO
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
-          BIB=quay.io/centos-bootc/bootc-image-builder:latest
+          BIB=quay.io/centos-bootc/bootc-image-builder@sha256:a829b782ecee4764edcac472d5672a76f20002143618fcfbd17dc1cc7319e642   # pinned: the Dec 7 builds fail on Fedora 45 packages
           sudo podman run --rm --privileged --security-opt label=type:unconfined_t \
             -v /var/lib/containers/storage:/var/lib/containers/storage \
             -v "$PWD/output":/output -v "$PWD/config-iso.toml":/config.toml:ro \
