@@ -44,7 +44,7 @@ jobs:
           sudo docker system prune -af >/dev/null 2>&1 || true
           sudo swapoff -a || true; sudo rm -f /mnt/swapfile /swapfile
           df -h / /mnt
-          rf=$(( $(df --output=avail -B1 / | tail -1) - 8*1024*1024*1024 ))
+          rf=$(( $(df --output=avail -B1 / | tail -1) - 20*1024*1024*1024 ))   # leave room for the runner
           mf=$(( $(df --output=avail -B1 /mnt | tail -1) - 2*1024*1024*1024 ))
           sudo fallocate -l "$rf" /pv-root.img; sudo fallocate -l "$mf" /mnt/pv-mnt.img
           l1=$(sudo losetup -fP --show /pv-root.img); l2=$(sudo losetup -fP --show /mnt/pv-mnt.img)
@@ -52,6 +52,8 @@ jobs:
           sudo mkfs.ext4 -q -m 0 -E lazy_itable_init=1,nodiscard /dev/big/big
           sudo mkdir -p /big && sudo mount /dev/big/big /big && sudo chmod 1777 /big
           sudo mkdir -p /big/containers /var/lib/containers && sudo mount --bind /big/containers /var/lib/containers
+          # podman and buildah stage layers in /var/tmp: that goes to /big too
+          sudo mkdir -p /big/vartmp && sudo chmod 1777 /big/vartmp && sudo mount --bind /big/vartmp /var/tmp
           df -h /big
       - uses: actions/checkout@v4
       - name: Build the image
