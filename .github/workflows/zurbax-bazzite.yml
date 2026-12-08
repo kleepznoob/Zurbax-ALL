@@ -232,7 +232,7 @@ jobs:
           path: shots/*.png
           retention-days: 5
       - name: Upload
-        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]') || contains(github.event.head_commit.message, '[archive]')
+        if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[archive]')
         run: |
           set -e
           cd /big
