@@ -89,6 +89,14 @@ say "Zurbax name and look at boot"
 sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' -e 's/^ID=.*/ID=fedora/' /usr/lib/os-release
 grep -q '^ZURBAX_BASE=' /usr/lib/os-release || echo 'ZURBAX_BASE=bazzite' >> /usr/lib/os-release
 echo zurbax > /etc/hostname
+sed -i '/^DEFAULT_HOSTNAME=/d' /usr/lib/os-release
+echo 'DEFAULT_HOSTNAME="zurbax"' >> /usr/lib/os-release
+# Bazzite's terminal welcome banner ("Welcome to Bazzite", ujust tips)
+for f in /etc/profile.d/*motd* /etc/profile.d/*ublue* /usr/etc/profile.d/*motd*; do
+	if [ -e "$f" ]; then echo "removing banner $f"; rm -f "$f"; fi
+done
+grep -rls -i 'user-motd' /etc/profile.d /etc/bashrc /etc/bash.bashrc /etc/fish/conf.d 2>/dev/null | sed 's/^/banner hook still in /' || true
+mkdir -p /etc/skel/.config && touch /etc/skel/.config/no-show-user-motd
 grep -E '^(NAME|PRETTY_NAME|ID|ID_LIKE|VERSION_ID)=' /usr/lib/os-release
 
 say "done"
