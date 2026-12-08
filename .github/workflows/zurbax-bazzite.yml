@@ -138,7 +138,7 @@ jobs:
           acc=tcg; [ -e /dev/kvm ] && { sudo chmod 666 /dev/kvm; acc=kvm; }; echo "accel: $acc"
           disk=$(sudo find /big/output -name '*.qcow2' | head -1); sudo chmod a+rw "$disk"
           mkdir -p shots
-          qemu-system-x86_64 -accel $acc -cpu host -m 8192 -smp 4 -drive file="$disk",if=virtio \
+          qemu-system-x86_64 -accel $acc -cpu host -m 4096 -smp 2 -drive file="$disk",if=virtio \
             -vga virtio -device qemu-xhci -device usb-tablet -nic user,model=virtio-net-pci \
             -display none -qmp unix:qmp.sock,server,nowait -serial file:serial.log -daemonize
           cat > qmp.py <<'PY'
