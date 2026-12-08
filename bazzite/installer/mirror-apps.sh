@@ -14,6 +14,8 @@ mkdir -p "$OUT"
 export HOME=${MIRROR_HOME:-$OUT.home}   # scratch Flatpak user installation
 mkdir -p "$HOME"
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+# collection ID: needed to carry apps offline (and to install from the copy)
+flatpak --user remote-modify --collection-id=org.flathub.Stable flathub
 apps=()
 for id in $(grep -v '^\s*#' "$LIST" | grep -v '^\s*$'); do
 	if ! m=$(flatpak --user remote-info -m flathub "app/$id/x86_64/stable" 2>/dev/null); then

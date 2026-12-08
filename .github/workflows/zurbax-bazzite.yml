@@ -112,6 +112,7 @@ jobs:
             mkdir -p "$T/run/zurbax-apps" && mount --bind "$SRC" "$T/run/zurbax-apps"
             for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
             chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
+            chroot "$T" flatpak remote-modify --system --collection-id=org.flathub.Stable flathub || :
             # offline: flatpak takes everything from the copy on the ISO (its supported USB way)
             chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/zurbax-apps/apps.list) $(cat /run/zurbax-apps/extra.list)' || :
             umount "$T/run/zurbax-apps" || :
