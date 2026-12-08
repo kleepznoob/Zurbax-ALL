@@ -93,6 +93,13 @@ inuse() {   # does anything the system runs refer to this tool?
 	grep -rlsF --exclude="$(basename "$1")" "$(basename "$1")" \
 		/usr/lib/systemd/system /usr/lib/systemd/user /usr/libexec /usr/lib/udev /usr/bin /usr/sbin 2>/dev/null | grep -q .
 }
+# its updater app (it would update to the stock base) and its setup portal:
+# gone, with their launcher entries
+for f in /usr/bin/bazzite-updater /usr/bin/yafti /usr/bin/yafti_gtk.py; do
+	[ -e "$f" ] || continue
+	for d in $(grep -lsF "$(basename "$f")" /usr/share/applications/*.desktop); do echo "removing $d"; rm -f "$d"; done
+	echo "removing $f"; rm -f "$f"
+done
 for f in /usr/bin/ujust /usr/bin/ujust-* /usr/bin/*yafti* /usr/bin/*bazzite* /usr/bin/*ublue*; do
 	[ -e "$f" ] || continue
 	if grep -qsF "$(basename "$f")" /usr/share/applications/*.desktop; then
