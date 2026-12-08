@@ -35,9 +35,11 @@ TOKEN = secrets.token_urlsafe(32)
 ORIGIN = "http://127.0.0.1:%d" % PORT
 FLATPAK_USER = os.path.join(HOME, ".local/share/flatpak/exports/share")
 ICON_ROOTS = ["/usr/share/icons", "/usr/share/pixmaps", os.path.join(HOME, ".local/share/icons"),
-              os.path.join(FLATPAK_USER, "icons"), "/var/lib/flatpak/exports/share/icons"]
-FLATPAK_APP_ROOTS = ["/var/lib/flatpak/app", os.path.join(HOME, ".local/share/flatpak/app")]
+              os.path.join(FLATPAK_USER, "icons"), "/var/lib/flatpak/exports/share/icons",
+              "/usr/lib/zurbax-flatpak/exports/share/icons"]
+FLATPAK_APP_ROOTS = ["/var/lib/flatpak/app", os.path.join(HOME, ".local/share/flatpak/app"), "/usr/lib/zurbax-flatpak/app"]
 APP_DIRS = ["/usr/share/applications", "/var/lib/flatpak/exports/share/applications",
+            "/usr/lib/zurbax-flatpak/exports/share/applications",   # apps built into the Bazzite edition
             os.path.join(FLATPAK_USER, "applications"), os.path.join(HOME, ".local/share/applications")]
 MAX_READ = 2 * 1024 * 1024
 MAX_BODY = 4 * 1024 * 1024

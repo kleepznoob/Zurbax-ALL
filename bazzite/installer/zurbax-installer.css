@@ -1,0 +1,32 @@
+/* Zurbax OS installer: a macOS-like look on top of Anaconda's own styles.
+ * Appended to /usr/share/anaconda/anaconda-gtk.css by restyle-iso.sh. */
+@define-color zx_accent #0a84ff;
+@define-color zx_bg #f5f5f7;
+@define-color zx_text #1d1d1f;
+@define-color zx_line #d2d2d7;
+
+window, dialog, .background, AnacondaHubWindow, AnacondaSpokeWindow, AnacondaStandaloneWindow {
+  background-color: @zx_bg; color: @zx_text;
+}
+/* left sidebar: light, with the Zurbax mark */
+.logo-sidebar { background-image: url('/usr/share/anaconda/pixmaps/sidebar-bg.png'); background-color: #eeeef0; background-size: cover; border-right: 1px solid @zx_line; }
+.logo { background-image: url('/usr/share/anaconda/pixmaps/sidebar-logo.png'); background-position: 50% 0%; background-repeat: no-repeat; background-size: contain; }
+/* top bar: plain like a macOS title bar */
+AnacondaHubWindow #nav-box, AnacondaSpokeWindow #nav-box, #nav-box {
+  background-image: none; background-color: #ececee; color: @zx_text; border-bottom: 1px solid @zx_line; box-shadow: none;
+}
+#nav-box label, #nav-box button { color: @zx_text; }
+/* buttons: rounded, the main one blue */
+button { border-radius: 8px; background-image: none; box-shadow: none; }
+button.suggested-action, button.default, .suggested-action { background-color: @zx_accent; color: #ffffff; border-color: #0071e3; }
+button.suggested-action:hover, button.default:hover { background-color: #2b95ff; }
+button.destructive-action { background-color: #ff3b30; color: #ffffff; border-color: #e0352b; }
+/* fields and lists */
+entry, spinbutton { border-radius: 7px; border-color: @zx_line; background-color: #ffffff; }
+entry:focus { border-color: @zx_accent; box-shadow: 0 0 0 3px alpha(@zx_accent, 0.3); }
+list, treeview, scrolledwindow { background-color: #ffffff; }
+treeview:selected, row:selected { background-color: @zx_accent; color: #ffffff; }
+/* the spoke tiles on the main screen */
+.spoke-selector, .spoke { border-radius: 10px; }
+progressbar progress { background-image: none; background-color: @zx_accent; border-radius: 4px; }
+progressbar trough { border-radius: 4px; background-color: #e5e5ea; }
