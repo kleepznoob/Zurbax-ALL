@@ -11,6 +11,7 @@
 set -euo pipefail
 LIST=$1; OUT=$2; shift 2
 mkdir -p "$OUT"
+rm -f "$OUT/apps.got"
 export HOME=${MIRROR_HOME:-$OUT.home}   # scratch Flatpak user installation
 mkdir -p "$HOME"
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
@@ -28,7 +29,16 @@ for id in $(grep -v '^\s*#' "$LIST" | grep -v '^\s*$'); do
 done
 batch() {   # install, copy to OUT, remove
 	flatpak --user install -y --noninteractive flathub "$@"
-	flatpak --user create-usb --allow-partial "$OUT" "$@"
+	# what actually got installed: Flathub can swap a retired app for its
+	# successor (Thunderbird -> thunderbird_esr)
+	local got
+	mapfile -t got < <(flatpak --user list --app --columns=application)
+	if [ ${#got[@]} -gt 0 ]; then
+		printf '%s\n' "${got[@]}" >>"$OUT/apps.got"
+	else
+		got=("$@")   # runtimes only (the extra refs)
+	fi
+	flatpak --user create-usb --allow-partial "$OUT" "${got[@]}"
 	flatpak --user uninstall -y --noninteractive --all >/dev/null
 	df -h "$OUT" | tail -1
 }
@@ -39,7 +49,9 @@ for ((i = 0; i < ${#apps[@]}; i += n)); do
 done
 [ $# -gt 0 ] && { echo "== extra: $*"; batch "$@" || echo "extra refs not added"; }
 rm -rf "$HOME"
-printf '%s\n' "${apps[@]}" >"$OUT/apps.list"
+# the installer installs the apps that were copied
+sort -u "$OUT/apps.got" >"$OUT/apps.list"
+rm -f "$OUT/apps.got"
 printf '%s\n' "$@" >"$OUT/extra.list"
 echo "${#apps[@]} apps"
 du -sh "$OUT"

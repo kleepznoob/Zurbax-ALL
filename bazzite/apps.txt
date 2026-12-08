@@ -32,7 +32,7 @@ fr.handbrake.ghb
 org.ardour.Ardour
 org.musescore.MuseScore
 org.onlyoffice.desktopeditors
-org.mozilla.Thunderbird
+org.mozilla.thunderbird_esr
 com.discordapp.Discord
 org.telegram.desktop
 org.qbittorrent.qBittorrent
