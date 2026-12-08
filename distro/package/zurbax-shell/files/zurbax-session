@@ -7,7 +7,7 @@ export XDG_SESSION_TYPE=wayland
 export XDG_CURRENT_DESKTOP=Zurbax:sway
 export XDG_SESSION_DESKTOP=zurbax
 export MOZ_ENABLE_WAYLAND=1
-# On the Zurbax base seatd hands out the GPU; on systemd systems (Bazzite base)
+# On the Zurbax base seatd hands out the GPU; on systemd systems (gaming base)
 # logind does, and the display manager has already set up the session.
 SYSTEMD=0; [ -d /run/systemd/system ] && SYSTEMD=1
 [ "$SYSTEMD" = 1 ] || export LIBSEAT_BACKEND=seatd

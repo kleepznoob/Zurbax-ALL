@@ -1,8 +1,8 @@
-# Zurbax OS on the Bazzite base.
-# Bazzite (Universal Blue, Fedora) provides the kernel, drivers, Secure Boot
+# Zurbax OS on its gaming base.
+# The base (Universal Blue's gaming image, Fedora) provides the kernel, drivers, Secure Boot
 # keys and gaming setup; Zurbax is the only desktop you see.
 # Build from the repository root:
-#   podman build -f bazzite/Containerfile --build-arg BASE_IMAGE=ghcr.io/ublue-os/bazzite-nvidia-open:stable -t zurbax .
+#   podman build -f zurbax/Containerfile --build-arg BASE_IMAGE=ghcr.io/ublue-os/bazzite-nvidia-open:stable -t zurbax .
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
 ARG FEDORA=45
 
@@ -20,12 +20,12 @@ RUN cd /src && curl -fsSL -o sway.tar.gz https://github.com/swaywm/sway/releases
 		-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=enabled \
 	&& ninja -C build sway/sway
 
-# 2. Bazzite + Zurbax
+# 2. base + Zurbax
 FROM ${BASE_IMAGE}
 COPY --from=sway /src/sway-1.12/build/sway/sway /tmp/zurbax/sway
 COPY os /tmp/zurbax/os
 COPY distro/package /tmp/zurbax/distro/package
 COPY distro/board/zurbax/rootfs-overlay/etc /tmp/zurbax/distro/board/zurbax/rootfs-overlay/etc
-COPY bazzite /tmp/zurbax/bazzite
-RUN bash /tmp/zurbax/bazzite/build.sh && rm -rf /tmp/zurbax && dnf5 clean all
+COPY zurbax /tmp/zurbax/edition
+RUN bash /tmp/zurbax/edition/build.sh && rm -rf /tmp/zurbax && dnf5 clean all
 RUN bootc container lint || true

@@ -1,7 +1,7 @@
 #!/usr/bin/bash
-# Runs inside the image build (bazzite/Containerfile), on top of Bazzite.
-# Puts Zurbax OS on it and hides Bazzite's own desktop, login screen and
-# branding: the PC boots straight into Zurbax. Bazzite's kernel, drivers,
+# Runs inside the image build (zurbax/Containerfile), on top of the base.
+# Puts Zurbax OS on it and hides the base's own desktop, login screen and
+# branding: the PC boots straight into Zurbax. The base's kernel, drivers,
 # Secure Boot keys and gaming setup stay as they are (that is what Easy
 # Anti-Cheat for Linux checks), so nothing below touches the kernel, its
 # modules or the boot chain.
@@ -40,10 +40,10 @@ install -D -m 0644 $D/zurbax-tools/files/zfetch-logo.ans /usr/share/zurbax/zfetc
 for f in zbridge-peinfo zurbax-perf zurbax-mount zurbax-timezone; do
 	install -D -m 0755 $D/zurbax-tools/files/$f /usr/libexec/zurbax/$f
 done
-install -D -m 0755 $Z/bazzite/files/zurbax-checkpass /usr/libexec/zurbax/zurbax-checkpass
+install -D -m 0755 $Z/edition/files/zurbax-checkpass /usr/libexec/zurbax/zurbax-checkpass
 install -D -m 0644 $D/zurbax-tools/files/zbridge.svg /usr/share/icons/hicolor/scalable/apps/zbridge.svg
 install -D -m 0644 $D/zurbax-tools/files/zbridge-open.desktop /usr/share/applications/zbridge-open.desktop
-install -D -m 0440 $Z/bazzite/files/20-zurbax-sudoers /etc/sudoers.d/20-zurbax
+install -D -m 0440 $Z/edition/files/20-zurbax-sudoers /etc/sudoers.d/20-zurbax
 visudo -cf /etc/sudoers.d/20-zurbax
 
 say "fonts and app settings"
@@ -55,20 +55,20 @@ install -D -m 0644 $OV/etc/xdg/foot/foot.ini /etc/xdg/foot/foot.ini
 install -D -m 0644 $OV/etc/fonts/conf.d/60-zurbax.conf /etc/fonts/conf.d/60-zurbax.conf
 
 say "only the Zurbax session, logged in at boot"
-install -D -m 0644 $Z/bazzite/files/zurbax.desktop /usr/share/wayland-sessions/zurbax.desktop
+install -D -m 0644 $Z/edition/files/zurbax.desktop /usr/share/wayland-sessions/zurbax.desktop
 for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
 	[ -e "$f" ] || continue
 	case "$(basename "$f")" in zurbax.desktop) ;; *) echo "removing session $f"; rm -f "$f" ;; esac
 done
-install -D -m 0755 $Z/bazzite/files/zurbax-autologin /usr/libexec/zurbax/zurbax-autologin
-install -D -m 0644 $Z/bazzite/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
+install -D -m 0755 $Z/edition/files/zurbax-autologin /usr/libexec/zurbax/zurbax-autologin
+install -D -m 0644 $Z/edition/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
 systemctl enable zurbax-autologin.service
 echo "display manager: $(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || echo none)"
 ls -d /usr/lib/sddm/sddm.conf.d /etc/sddm.conf* /usr/lib/plasmalogin* /etc/plasmalogin* /usr/share/plasmalogin* 2>/dev/null || true
 grep -rs -A3 '^\[Autologin\]' /etc/sddm.conf /etc/sddm.conf.d /usr/lib/sddm /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin* || true
 
-say "Bazzite and KDE apps out of the app list"
-# The apps stay installed (Bazzite's tools use some of them); they just don't
+say "base and KDE apps out of the app list"
+# The apps stay installed (the base's tools use some of them); they just don't
 # show up in the Zurbax launcher. Steam, Lutris and the like stay visible.
 for f in /usr/share/applications/*.desktop; do
 	n=$(basename "$f" .desktop)
@@ -78,25 +78,73 @@ for f in /usr/share/applications/*.desktop; do
 	esac
 done
 
-# Apps (bazzite/apps.txt) are not in the image: the installer ISO carries a
+# Apps (zurbax/apps.txt) are not in the image: the installer ISO carries a
 # compressed copy and installs them at the end of the install (see
 # installer/mirror-apps.sh and the kickstart in the workflow).
 
+say "the base out of reach"
+# The base stays only as the base: kernel, drivers, Secure Boot key and the
+# services that set up the hardware. Everything a user could open, run or see
+# goes: its command tool (ujust) and recipes, its setup portal, its first-boot
+# app installer and autostart entries. Base tools that system services still
+# call stay, but only root can run them.
+inuse() {   # does anything the system runs refer to this tool?
+	grep -rlsF --exclude="$(basename "$1")" "$(basename "$1")" \
+		/usr/lib/systemd/system /usr/lib/systemd/user /usr/libexec /usr/lib/udev /usr/bin /usr/sbin 2>/dev/null | grep -q .
+}
+for f in /usr/bin/ujust /usr/bin/ujust-* /usr/bin/yafti /usr/bin/*bazzite* /usr/bin/*ublue*; do
+	[ -e "$f" ] || continue
+	if inuse "$f"; then
+		echo "root only (the system uses it): $f"; chmod 0700 "$f"
+	else
+		echo "removing $f"; rm -f "$f"
+	fi
+done
+for f in /usr/libexec/*bazzite* /usr/libexec/*ublue*; do   # system helpers: root only
+	if [ -e "$f" ]; then echo "root only: $f"; chmod -R go-rwx "$f"; fi
+done
+[ -e /usr/bin/ujust ] || rm -rf /usr/share/ublue-os/just /usr/share/bash-completion/completions/ujust \
+	/usr/share/fish/vendor_completions.d/ujust.fish /usr/share/zsh/site-functions/_ujust
+[ -e /usr/bin/yafti ] || rm -rf /usr/share/yafti
+# its first-boot app installer and app store prompts: Zurbax has its own apps
+for u in bazzite-flatpak-manager.service ublue-flatpak-manager.service yafti.service; do
+	if [ -e /usr/lib/systemd/system/$u ]; then echo "masking $u"; ln -sf /dev/null /etc/systemd/system/$u; fi
+done
+for d in /usr/lib/systemd/user /etc/systemd/user; do
+	for u in $d/*bazzite* $d/*ublue* $d/*yafti*; do
+		[ -e "$u" ] || continue
+		echo "masking user unit $(basename "$u")"; mkdir -p /etc/systemd/user; ln -sf /dev/null "/etc/systemd/user/$(basename "$u")"
+	done
+done
+rm -fv /etc/xdg/autostart/*bazzite* /etc/xdg/autostart/*ublue* /etc/xdg/autostart/*yafti* /etc/xdg/autostart/*steamos*
+# the base's fastfetch logo and shell aliases (Zurbax has zfetch)
+for f in /etc/profile.d/*bazzite* /etc/profile.d/*ublue* /etc/profile.d/*fastfetch* /etc/fish/conf.d/*bazzite* /etc/fish/conf.d/*ublue*; do
+	if [ -e "$f" ]; then echo "removing $f"; rm -f "$f"; fi
+done
+
 say "Zurbax name and look at boot"
-# ID=fedora: Bazzite is Fedora underneath, and the installer builder only knows
+# ID=fedora: the base is Fedora underneath, and the installer builder only knows
 # real distributions. The kernel, drivers and Secure Boot keys (what Easy
-# Anti-Cheat checks) stay Bazzite's; ZURBAX_BASE records what's underneath.
+# Anti-Cheat checks) stay the base's.
 sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' -e 's/^ID=.*/ID=fedora/' /usr/lib/os-release
-grep -q '^ZURBAX_BASE=' /usr/lib/os-release || echo 'ZURBAX_BASE=bazzite' >> /usr/lib/os-release
+sed -i -E '/[Bb]azzite|[Uu]blue|[Uu]niversal ?[Bb]lue/d' /usr/lib/os-release
 echo zurbax > /etc/hostname
 sed -i '/^DEFAULT_HOSTNAME=/d' /usr/lib/os-release
 echo 'DEFAULT_HOSTNAME="zurbax"' >> /usr/lib/os-release
-# Bazzite's terminal welcome banner ("Welcome to Bazzite", ujust tips)
+# the base's terminal welcome banner and ujust tips
 for f in /etc/profile.d/*motd* /etc/profile.d/*ublue* /usr/etc/profile.d/*motd*; do
 	if [ -e "$f" ]; then echo "removing banner $f"; rm -f "$f"; fi
 done
 grep -rls -i 'user-motd' /etc/profile.d /etc/bashrc /etc/bash.bashrc /etc/fish/conf.d 2>/dev/null | sed 's/^/banner hook still in /' || true
 mkdir -p /etc/skel/.config && touch /etc/skel/.config/no-show-user-motd
 grep -E '^(NAME|PRETTY_NAME|ID|ID_LIKE|VERSION_ID)=' /usr/lib/os-release
+
+say "anything of the base still in sight"
+# report only: what a user could still see or run (the build log lists it)
+grep -i -E 'bazzite|ublue' /usr/lib/os-release | sed 's,^,os-release: ,' || true
+ls /usr/bin | grep -i -E 'bazzite|ublue|ujust|yafti' | sed 's,^,command: ,' || true
+grep -L '^NoDisplay=true' $(grep -l -i -E 'bazzite|ublue|yafti' /usr/share/applications/*.desktop 2>/dev/null) 2>/dev/null | sed 's,^,app: ,' || true
+ls /etc/xdg/autostart 2>/dev/null | sed 's,^,autostart: ,' || true
+echo "boot splash: $(plymouth-set-default-theme 2>/dev/null || grep -s Theme= /etc/plymouth/plymouthd.conf /usr/share/plymouth/plymouthd.defaults)"
 
 say "done"

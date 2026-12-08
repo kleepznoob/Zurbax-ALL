@@ -1,4 +1,4 @@
-# Apps installed into the Zurbax OS (Bazzite base) image, offline-ready.
+# Apps installed into the Zurbax OS image, offline-ready.
 # Flathub IDs, one per line. Apps that download from their maker at install
 # time are skipped by installer/mirror-apps.sh (they need the internet).
 org.libreoffice.LibreOffice

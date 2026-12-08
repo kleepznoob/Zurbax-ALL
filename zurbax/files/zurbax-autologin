@@ -9,7 +9,7 @@ user=$(getent group wheel | cut -d: -f4 | tr ',' '\n' | while read -r u; do
 done)
 [ -n "$user" ] || user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')
 [ -n "$user" ] || exit 0
-# Bazzite's login screen is SDDM or, on newer KDE, Plasma Login Manager (an
+# The base's login screen is SDDM or, on newer KDE, Plasma Login Manager (an
 # SDDM fork with its own config directory): set autologin for both.
 for d in /etc/sddm.conf.d /etc/plasmalogin.conf.d; do
 	mkdir -p "$d"
