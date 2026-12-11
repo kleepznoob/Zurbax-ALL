@@ -1,5 +1,5 @@
 /* Zurbax OS - first-run setup.
- * Full screen, step by step: hello -> Wi-Fi -> name -> look -> feel -> done.
+ * Full screen, step by step: hello -> Wi-Fi -> apps -> name -> look -> feel -> done.
  * Every choice applies live, so you see the system change behind each step.
  */
 (function () {
@@ -8,6 +8,65 @@
   const S = Z.settings;
   const el = Z.el;
   const HELLOS = ['hello', 'hola', 'bonjour', 'hallo', 'ciao', 'olá', 'merhaba', 'cześć', 'hej', 'こんにちは', '你好', '안녕하세요', 'привет', 'नमस्ते', 'salut'];
+
+  // The first-boot app picker: Flathub IDs, name, what it's for, on by default.
+  const APP_GROUPS = [
+    ['Games', [
+      ['com.heroicgameslauncher.hgl', 'Heroic Games Launcher', 'Epic Games (Fortnite), GOG and Amazon games', true],
+      ['org.vinegarhq.Sober', 'Sober', 'Roblox'],
+      ['org.prismlauncher.PrismLauncher', 'Prism Launcher', 'Minecraft'],
+      ['net.lutris.Lutris', 'Lutris', 'Games from any store, in one place'],
+      ['com.usebottles.bottles', 'Bottles', 'Run Windows apps'],
+      ['net.davidotek.pupgui2', 'ProtonUp-Qt', 'Newer Proton and Wine versions'],
+      ['org.libretro.RetroArch', 'RetroArch', 'Retro consoles'],
+      ['org.DolphinEmu.dolphin-emu', 'Dolphin', 'GameCube and Wii'],
+      ['net.pcsx2.PCSX2', 'PCSX2', 'PlayStation 2'],
+      ['org.duckstation.DuckStation', 'DuckStation', 'PlayStation'],
+      ['org.ppsspp.PPSSPP', 'PPSSPP', 'PSP'],
+      ['net.rpcs3.RPCS3', 'RPCS3', 'PlayStation 3'],
+      ['info.cemu.Cemu', 'Cemu', 'Wii U'],
+      ['net.supertuxkart.SuperTuxKart', 'SuperTuxKart', 'Kart racing'],
+      ['com.play0ad.zeroad', '0 A.D.', 'Historical strategy'],
+      ['org.xonotic.Xonotic', 'Xonotic', 'Arena shooter'],
+      ['org.luanti.luanti', 'Luanti', 'Block building'],
+    ]],
+    ['Chat and internet', [
+      ['com.discordapp.Discord', 'Discord', 'Voice and text chat'],
+      ['org.telegram.desktop', 'Telegram', 'Messaging'],
+      ['org.mozilla.thunderbird_esr', 'Thunderbird', 'Email'],
+      ['org.qbittorrent.qBittorrent', 'qBittorrent', 'Torrents'],
+    ]],
+    ['Office', [
+      ['org.libreoffice.LibreOffice', 'LibreOffice', 'Documents, spreadsheets, slides'],
+      ['org.onlyoffice.desktopeditors', 'ONLYOFFICE', 'Office files, Microsoft-style'],
+    ]],
+    ['Photo, video and music', [
+      ['org.videolan.VLC', 'VLC', 'Plays any video or music'],
+      ['com.obsproject.Studio', 'OBS Studio', 'Record and stream'],
+      ['org.gimp.GIMP', 'GIMP', 'Photo editing'],
+      ['org.kde.krita', 'Krita', 'Drawing and painting'],
+      ['org.inkscape.Inkscape', 'Inkscape', 'Vector graphics'],
+      ['org.darktable.Darktable', 'darktable', 'RAW photos'],
+      ['org.kde.kdenlive', 'Kdenlive', 'Video editing'],
+      ['org.shotcut.Shotcut', 'Shotcut', 'Simple video editing'],
+      ['fr.handbrake.ghb', 'HandBrake', 'Convert videos'],
+      ['org.blender.Blender', 'Blender', '3D modelling and animation'],
+      ['org.audacityteam.Audacity', 'Audacity', 'Record and edit audio'],
+      ['org.ardour.Ardour', 'Ardour', 'Music production'],
+      ['org.musescore.MuseScore', 'MuseScore', 'Sheet music'],
+    ]],
+    ['Making things', [
+      ['com.vscodium.codium', 'VSCodium', 'Code editor'],
+      ['io.github.shiftey.Desktop', 'GitHub Desktop', 'Git, made simple'],
+      ['org.gnome.meld', 'Meld', 'Compare files'],
+      ['org.godotengine.Godot', 'Godot', 'Make games'],
+      ['com.jetbrains.IntelliJ-IDEA-Community', 'IntelliJ IDEA', 'Java and Kotlin'],
+      ['com.jetbrains.PyCharm-Community', 'PyCharm', 'Python'],
+      ['com.google.AndroidStudio', 'Android Studio', 'Android apps'],
+      ['org.freecad.FreeCAD', 'FreeCAD', '3D design for making parts'],
+      ['org.kicad.KiCad', 'KiCad', 'Circuit boards'],
+    ]],
+  ];
 
   function seg(key, opts) {
     const s = el('div', { class: 'seg' });
@@ -46,6 +105,8 @@
         document.body.classList.add('in-setup');
 
         let helloTimer = 0;
+        let picked = null, online = false, installing = 0, skipping = false;   // the app picker
+        const requested = new Set();
         const steps = [
           { id: 'hello', noFoot: true, build(p) {
             const word = el('div', { class: 'su-hello' }, [el('span', { text: HELLOS[0] })]);
@@ -85,6 +146,44 @@
                 list.appendChild(row);
               });
             }).catch((e) => { list.innerHTML = ''; list.appendChild(el('div', { class: 'muted', style: { padding: '16px' }, text: e.message })); });
+          } },
+          { id: 'apps', title: 'Pick your apps', sub: 'They download from Flathub, so you need the internet. They install in the background while you finish setting up. You can add more in Store later.', build(p) {
+            const store = Z.host.store;
+            const status = el('div', { class: 'su-net muted', text: 'Checking the internet…' });
+            const grid = el('div', { class: 'su-apps' });
+            p.append(status, grid);
+            const boxes = [];
+            APP_GROUPS.forEach(([group, apps]) => {
+              const sec = el('div', { class: 'su-apps-group' }, [el('div', { class: 'su-label', text: group })]);
+              apps.forEach(([id, name, note, on]) => {
+                const c = el('input', { type: 'checkbox' }); c.checked = picked ? picked.has(id) : !!on; c.disabled = true;
+                c.onchange = () => { picked = new Set(boxes.filter((b) => b.c.checked).map((b) => b.id)); };
+                boxes.push({ id, c });
+                sec.appendChild(el('label', { class: 'su-app' }, [c, el('span', { class: 'grow' }, [el('b', { text: name }), el('small', { text: note })])]));
+              });
+              grid.appendChild(sec);
+            });
+            if (!picked) picked = new Set(boxes.filter((b) => b.c.checked).map((b) => b.id));
+            const check = () => {
+              if (!store || !store.online) { status.textContent = 'Apps can be added from Store once Zurbax is running.'; return; }
+              status.textContent = 'Checking the internet…';
+              store.online().then((r) => {
+                online = !!r.online;
+                boxes.forEach((b) => { b.c.disabled = !online; });
+                status.innerHTML = '';
+                if (online) status.append(el('span', { text: 'Connected. Pick what you want; nothing is installed until you press Next.' }));
+                else status.append(el('span', { text: 'Not connected. Go back to connect, or skip and add apps from Store later. ' }),
+                  el('button', { class: 'btn text', text: 'Try again', onclick: check }));
+              }, () => { online = false; status.textContent = 'Can’t check the internet right now. You can add apps from Store later.'; });
+            };
+            check();
+            p._leave = () => {
+              if (!online || !store || !store.batch) return;
+              const ids = Array.from(picked).filter((id) => !requested.has(id));   // Back, then Next again
+              if (!ids.length) return;
+              ids.forEach((id) => requested.add(id));
+              store.batch(ids).then(() => { installing += ids.length; }, () => { ids.forEach((id) => requested.delete(id)); });
+            };
           } },
           { id: 'name', title: 'What should we call you?', sub: 'Shown in your greeting. Only on this computer.', build(p) {
             const greet = el('div', { class: 'su-greet' });
@@ -126,7 +225,8 @@
             p.append(burst,
               el('div', { class: 'su-check-big', html: '<svg viewBox="0 0 52 52" width="96" height="96"><circle cx="26" cy="26" r="24" fill="none" stroke="currentColor" stroke-width="3"/><path d="M15 27l7 7 15-15" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/></svg>' }),
               el('h1', { class: 'su-title', text: name && name !== 'Zurbax' ? 'You’re all set, ' + name + '!' : 'You’re all set!' }),
-              el('p', { class: 'su-sub', html: 'Press <b>Super</b> for your apps, hover the <b>top edge</b> for the control center, and type <span class="mono">zfetch</span> in the Terminal.' }));
+              el('p', { class: 'su-sub', html: 'Press <b>Super</b> for your apps, hover the <b>top edge</b> for the control center, and type <span class="mono">zfetch</span> in the Terminal.' }),
+              installing ? el('p', { class: 'su-sub', text: 'Your ' + installing + (installing === 1 ? ' app is' : ' apps are') + ' downloading in the background. Each one shows up in your apps when it’s ready.' }) : '');
             setTimeout(() => confetti(burst), Z.dur(350));
           } },
         ];
@@ -141,6 +241,7 @@
           const old = pages[cur];
           if (old) {
             if (old._cleanup) old._cleanup();
+            if (old._leave && dir > 0 && !skipping) old._leave();
             old.classList.remove('now'); old.classList.add(dir > 0 ? 'gone-left' : 'gone-right');
             setTimeout(() => old.remove(), Z.dur(700) + 50);
             pages[cur] = null;
@@ -169,7 +270,7 @@
         }
         back.onclick = () => go(cur - 1);
         next.onclick = () => go(cur + 1);
-        skip.onclick = () => go(cur + 1);
+        skip.onclick = () => { skipping = true; go(cur + 1); skipping = false; };
         root.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName !== 'INPUT' && cur > 0) go(cur + 1); });
         go(0);
       });

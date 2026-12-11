@@ -105,23 +105,6 @@ jobs:
             printf 'universalblue\\nuniversalblue\\n' | mokutil --import "$key" || :
           fi
           %end
-          %post --nochroot --log=/mnt/sysimage/root/zurbax-apps.log
-          # the apps from the ISO (zurbax-apps/apps.sqfs, a packed Flatpak copy):
-          # installed offline into the new system
-          T=/mnt/sysimage; SRC=/run/install/repo/zurbax-apps
-          if [ -f "$SRC/apps.sqfs" ] && [ -x "$T/usr/bin/flatpak" ]; then
-            mkdir -p "$T/run/zurbax-apps" && mount -o loop,ro "$SRC/apps.sqfs" "$T/run/zurbax-apps"
-            for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
-            chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
-            chroot "$T" flatpak remote-modify --system --collection-id=org.flathub.Stable flathub || :
-            # offline: flatpak takes everything from the copy on the ISO (its supported USB
-            # way), one repository per packed batch
-            side=$(for d in "$T"/run/zurbax-apps/batch*/.ostree/repo; do printf -- '--sideload-repo=%s ' "${d#$T}"; done)
-            refs=$(echo $(cat "$SRC/apps.list" "$SRC/extra.list" 2>/dev/null))   # one line
-            chroot "$T" sh -c "flatpak install --system -y --noninteractive $side flathub $refs" || :
-            umount "$T/run/zurbax-apps" || :
-          fi
-          %end
           """
           EOF
       - name: Test disk image (qcow2)
@@ -192,22 +175,15 @@ jobs:
           mkdir -p /big/output && ln -sfn /big/output output
           sudo skopeo copy --dest-compress-format=zstd "containers-storage:$IMAGE" "oci-archive:output/zurbax.ociarchive"
           ls -l output
-      - name: Apps for the installer, and its look (macOS style)
+      - name: Installer look (macOS style)
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
-          # the NVIDIA driver's Flatpak add-on, matching the image
-          nv=$(sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "rpm -q --qf '%{VERSION}' nvidia-driver 2>/dev/null || rpm -q --qf '%{VERSION}' xorg-x11-drv-nvidia 2>/dev/null" || true)
-          extra=""; case "$nv" in [0-9]*) extra="org.freedesktop.Platform.GL.nvidia-$(echo "$nv" | tr . -)/x86_64/1.4" ;; esac
-          echo "NVIDIA: ${nv:-none} ${extra}"
-          # the image isn't needed any more: free its space for the apps and the ISO copy
+          # apps aren't on the ISO: the first-boot setup offers them (from Flathub, online)
           sudo podman system reset -f >/dev/null 2>&1 || true
-          df -h /big
-          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum flatpak ostree >/dev/null
-          bash zurbax/installer/mirror-apps.sh zurbax/apps.txt /big/zurbax-apps $extra
-          df -h /big
+          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum >/dev/null
           iso=$(sudo find /big/output -name '*.iso' | head -1)
-          APPS_DIR=/big/zurbax-apps RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
-          sudo rm -rf "$iso" /big/zurbax-apps
+          RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
+          sudo rm -rf "$iso"
           df -h /big
       - name: Installer screenshots
         if: contains(github.event.head_commit.message, '[iso]')

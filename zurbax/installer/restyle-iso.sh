@@ -26,7 +26,7 @@ done
 sudo mksquashfs "$R" "$W/new.img" -comp xz -Xbcj x86 -Xdict-size 100% -b 1M -noappend -no-progress >/dev/null
 sudo rm -rf "$R" "$W/orig.img"
 extra=()
-[ -n "${APPS_DIR:-}" ] && extra=(-map "$APPS_DIR" /zurbax-apps)   # the apps copy (mirror-apps.sh)
+[ -n "${APPS_DIR:-}" ] && extra=(-map "$APPS_DIR" /zurbax-apps)   # optional: a folder to add to the ISO
 xorriso -indev "$IN" -outdev "$OUT" -boot_image any replay -update "$W/new.img" "$sq" "${extra[@]}" -commit
 sudo rm -rf "$W"
 command -v implantisomd5 >/dev/null && implantisomd5 --force "$OUT" || true

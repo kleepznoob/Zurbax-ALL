@@ -1765,10 +1765,71 @@ def store_job(action, app_id):
     return {"ok": True, "running": True}
 
 
+def store_online():
+    """Can Flathub be reached? (the first-boot app picker needs it)"""
+    try:
+        req = urllib.request.Request("https://dl.flathub.org/repo/summary.idx", method="HEAD", headers={"User-Agent": "zurbax-store/1.0"})
+        with urllib.request.urlopen(req, timeout=8):
+            return {"online": True}
+    except Exception as e:  # noqa: BLE001
+        return {"online": False, "reason": type(e).__name__}
+
+
+def store_batch(ids):
+    """Install several apps one after another in the background (first-boot picker).
+    One failure doesn't stop the others; progress via store/status?id=setup."""
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 80:
+        raise ApiError("bad list")
+    ids = list(dict.fromkeys(i for i in ids if isinstance(i, str) and APP_ID_RE.match(i)))
+    if not ids:
+        raise ApiError("bad list")
+    with _jobs_lock:
+        job = _jobs.get("setup")
+        if job and job["thread"].is_alive():
+            # still installing: add the new picks to the queue
+            new = [i for i in ids if i not in job["seen"]]
+            job["seen"].update(new); job["queue"].extend(new); job["total"] += len(new)
+            return {"ok": True, "running": True}
+        logf = os.path.join(RUNTIME, "zurbax", "store-setup.log")
+        os.makedirs(os.path.dirname(logf), exist_ok=True)
+        st = {"action": "batch", "total": len(ids), "done": 0, "failed": [], "current": "", "log": logf,
+              "queue": list(ids), "seen": set(ids)}
+
+        def work():
+            try:
+                ensure_flathub()
+            except ApiError:
+                pass   # the installs below say what's wrong
+            while True:
+                with _jobs_lock:
+                    if not st["queue"]:
+                        st["current"] = ""
+                        return
+                    app_id = st["queue"].pop(0)
+                    st["current"] = app_id
+                with open(logf, "a") as fh:
+                    rc = subprocess.call(["flatpak", "--user", "install", "-y", "--noninteractive", "flathub", app_id],
+                                         stdout=fh, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
+                if rc == 0:
+                    _icon_cache.clear(); _win_app_cache.clear()
+                    push_event({"type": "apps"})
+                else:
+                    st["failed"].append(app_id)
+                st["done"] += 1
+
+        st["thread"] = threading.Thread(target=work, daemon=True)
+        _jobs["setup"] = st
+        st["thread"].start()
+    return {"ok": True, "running": True}
+
+
 def store_status(app_id):
     job = _jobs.get(app_id or "all")
     if not job:
         return {"running": False}
+    if job["action"] == "batch":
+        return {"running": job["thread"].is_alive(), "action": "batch", "total": job["total"], "done": job["done"],
+                "current": job["current"], "failed": list(job["failed"])}
     code = job["proc"].poll()
     try:
         with open(job["log"], errors="replace") as f:
@@ -2746,6 +2807,7 @@ ROUTES_GET = {
     "bridge/list": lambda q: zbridge("list"),
     "store/installed": lambda q: store_installed(),
     "store/status": lambda q: store_status((q.get("id") or [""])[0]),
+    "store/online": lambda q: store_online(),
     "wifi/scan": lambda q: wifi_scan(),
     "events": lambda q: {"events": wait_events(int((q.get("after") or ["0"])[0]))},
     "game/status": lambda q: game_status(),
@@ -2802,6 +2864,7 @@ ROUTES_POST = {
     "store/app": lambda b: store_app(S(b, "id")),
     "store/job": lambda b: store_job(S(b, "action"), S(b, "id") or ""),
     "store/launch": lambda b: store_launch(S(b, "id")),
+    "store/batch": lambda b: store_batch(S(b, "ids", list)),
     "game/record": lambda b: game_record(bool(b.get("on"))),
     "game/screenshot": lambda b: game_screenshot(),
     "game/set": lambda b: game_set(S(b, "key"), bool(b.get("on"))),

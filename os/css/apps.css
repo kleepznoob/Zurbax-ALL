@@ -300,6 +300,18 @@ button.li:hover, .li.click:hover { background: color-mix(in srgb, var(--sc2) 85%
 .su-demo.right i { transform: translateX(calc(min(420px, 100vw - 48px) - 64px)); }
 .su-check { display: flex; gap: 10px; align-items: center; color: var(--on-surface-variant); }
 .su-check input { width: 20px; height: 20px; accent-color: var(--primary); }
+.su-net { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center; max-width: 560px; }
+.su-step-apps { justify-content: flex-start; }
+.su-apps { width: min(880px, 100%); display: grid; gap: 18px; text-align: left; }
+.su-apps-group { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px; }
+.su-apps-group > .su-label { grid-column: 1 / -1; margin-top: 4px; }
+.su-app { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 18px; background: var(--sc2); cursor: pointer; transition: background var(--d-s), border-radius var(--d-m) var(--ease-spring); }
+.su-app:hover { background: var(--sc3); border-radius: 22px; }
+.su-app:has(input:checked) { background: var(--primary-container); color: var(--on-primary-container); }
+.su-app:has(input:disabled) { opacity: .55; cursor: default; }
+.su-app input { width: 20px; height: 20px; flex: none; accent-color: var(--primary); }
+.su-app .grow { display: grid; gap: 2px; min-width: 0; }
+.su-app small { opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .su-check-big { color: var(--primary); animation: su-mark calc(900ms * var(--speed)) var(--ease-spring) both !important; }
 .su-check-big path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw calc(600ms * var(--speed)) var(--ease-emph) calc(500ms * var(--speed)) forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }

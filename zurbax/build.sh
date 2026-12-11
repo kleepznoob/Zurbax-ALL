@@ -78,9 +78,8 @@ for f in /usr/share/applications/*.desktop; do
 	esac
 done
 
-# Apps (zurbax/apps.txt) are not in the image: the installer ISO carries a
-# compressed copy and installs them at the end of the install (see
-# installer/mirror-apps.sh and the kickstart in the workflow).
+# Apps are not in the image or on the ISO: the first-boot setup (os/js/setup.js)
+# offers a list to pick from and installs them from Flathub.
 
 say "the base out of reach"
 # The base stays only as the base: kernel, drivers, Secure Boot key and the

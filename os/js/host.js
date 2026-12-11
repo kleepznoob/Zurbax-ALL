@@ -129,6 +129,8 @@
       job: (action, id) => api('store/job', { action, id }),
       status: (id) => api('store/status?id=' + encodeURIComponent(id || '')),
       launch: (id) => api('store/launch', { id }),
+      online: () => api('store/online'),
+      batch: (ids) => api('store/batch', { ids }),
     },
     events: (after) => api('events?after=' + (after | 0)),
   };
