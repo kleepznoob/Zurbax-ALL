@@ -106,15 +106,19 @@ jobs:
           fi
           %end
           %post --nochroot --log=/mnt/sysimage/root/zurbax-apps.log
-          # the apps from the ISO (zurbax-apps): installed offline into the new system
+          # the apps from the ISO (zurbax-apps/apps.sqfs, a packed Flatpak copy):
+          # installed offline into the new system
           T=/mnt/sysimage; SRC=/run/install/repo/zurbax-apps
-          if [ -d "$SRC/.ostree/repo" ] && [ -x "$T/usr/bin/flatpak" ]; then
-            mkdir -p "$T/run/zurbax-apps" && mount --bind "$SRC" "$T/run/zurbax-apps"
+          if [ -f "$SRC/apps.sqfs" ] && [ -x "$T/usr/bin/flatpak" ]; then
+            mkdir -p "$T/run/zurbax-apps" && mount -o loop,ro "$SRC/apps.sqfs" "$T/run/zurbax-apps"
             for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
             chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
             chroot "$T" flatpak remote-modify --system --collection-id=org.flathub.Stable flathub || :
+            # the copy carries English translations; other languages come with the first update
+            chroot "$T" flatpak config --system --set languages en || :
             # offline: flatpak takes everything from the copy on the ISO (its supported USB way)
-            chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/zurbax-apps/apps.list) $(cat /run/zurbax-apps/extra.list)' || :
+            chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/install/repo/zurbax-apps/apps.list 2>/dev/null) $(cat /run/install/repo/zurbax-apps/extra.list 2>/dev/null)' || :
+            chroot "$T" flatpak config --system --unset languages || :
             umount "$T/run/zurbax-apps" || :
           fi
           %end
