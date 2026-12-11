@@ -23,7 +23,7 @@ for f in sidebar-logo.png sidebar-bg.png topbar-bg.png; do
 	sudo install -m 0644 "$HERE/$f" "$T/usr/share/anaconda/pixmaps/$f"
 done
 [ "$T" = "$R" ] || sudo umount "$W/mnt"
-sudo mksquashfs "$R" "$W/new.img" -comp xz -noappend -no-progress >/dev/null
+sudo mksquashfs "$R" "$W/new.img" -comp xz -Xbcj x86 -Xdict-size 100% -b 1M -noappend -no-progress >/dev/null
 sudo rm -rf "$R" "$W/orig.img"
 extra=()
 [ -n "${APPS_DIR:-}" ] && extra=(-map "$APPS_DIR" /zurbax-apps)   # the apps copy (mirror-apps.sh)

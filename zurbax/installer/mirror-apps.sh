@@ -8,7 +8,7 @@
 # them all unpacked. Its files are compressed one by one; for a smaller ISO
 # they are unpacked into one uncompressed repository (same commits and
 # Flathub signatures) and the whole of it is packed into a single squashfs
-# file with zstd, which compresses far better and stores identical files once.
+# file with xz, which compresses far better and stores identical files once.
 #
 # OUTDIR ends up with:
 #   apps.sqfs   the packed copy (mount it: .ostree/repo inside is the copy)
@@ -83,7 +83,8 @@ listed=$(ostree --repo="$REPO/.ostree/repo" summary --view | grep -c "^\* ($COLL
 echo "apps copied: $(wc -l <"$OUT/apps.list"), listed in the copy: $listed"
 [ "$listed" -ge "$(wc -l <"$OUT/apps.list")" ] || { echo "the copy is missing apps"; exit 1; }
 echo "== uncompressed copy: $(du -sh "$REPO" | cut -f1)"
-mksquashfs "$REPO" "$OUT/apps.sqfs" -comp zstd -Xcompression-level 19 -b 1M -no-xattrs -quiet
+# xz with an x86 filter and 1 MiB blocks: the smallest squashfs packing
+mksquashfs "$REPO" "$OUT/apps.sqfs" -comp xz -Xbcj x86 -Xdict-size 100% -b 1M -no-xattrs -quiet
 rm -rf "$REPO"
 rm -f "$OUT/apps.got"
 printf '%s\n' "$@" >"$OUT/extra.list"
