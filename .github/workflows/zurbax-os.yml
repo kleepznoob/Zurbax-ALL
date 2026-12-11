@@ -114,8 +114,11 @@ jobs:
             for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
             chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
             chroot "$T" flatpak remote-modify --system --collection-id=org.flathub.Stable flathub || :
-            # offline: flatpak takes everything from the copy on the ISO (its supported USB way)
-            chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/install/repo/zurbax-apps/apps.list 2>/dev/null) $(cat /run/install/repo/zurbax-apps/extra.list 2>/dev/null)' || :
+            # offline: flatpak takes everything from the copy on the ISO (its supported USB
+            # way), one repository per packed batch
+            side=$(for d in "$T"/run/zurbax-apps/batch*/.ostree/repo; do printf -- '--sideload-repo=%s ' "${d#$T}"; done)
+            refs=$(echo $(cat "$SRC/apps.list" "$SRC/extra.list" 2>/dev/null))   # one line
+            chroot "$T" sh -c "flatpak install --system -y --noninteractive $side flathub $refs" || :
             umount "$T/run/zurbax-apps" || :
           fi
           %end
