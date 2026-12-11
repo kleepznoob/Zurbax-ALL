@@ -2,7 +2,8 @@
 # for AMD/Intel graphics. The images are built and tested on the runner only
 # (nothing is pushed to a registry). With "[iso]" in the commit message it also
 # makes installer ISOs; with "[vm]" a test disk image (qcow2). Those are
-# uploaded to buzzheavier.com and the links printed in the job summary.
+# uploaded to buzzheavier.com and the links printed in the job summary. Apps
+# are not on the ISO: the first-boot setup offers them, from Flathub.
 name: Zurbax OS
 on:
   push:
