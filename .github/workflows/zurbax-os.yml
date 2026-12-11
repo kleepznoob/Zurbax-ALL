@@ -114,11 +114,8 @@ jobs:
             for d in proc sys dev; do mountpoint -q "$T/$d" || mount --bind "/$d" "$T/$d"; done
             chroot "$T" flatpak remote-add --system --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || :
             chroot "$T" flatpak remote-modify --system --collection-id=org.flathub.Stable flathub || :
-            # the copy carries English translations; other languages come with the first update
-            chroot "$T" flatpak config --system --set languages en || :
             # offline: flatpak takes everything from the copy on the ISO (its supported USB way)
             chroot "$T" sh -c 'flatpak install --system -y --noninteractive --sideload-repo=/run/zurbax-apps/.ostree/repo flathub $(cat /run/install/repo/zurbax-apps/apps.list 2>/dev/null) $(cat /run/install/repo/zurbax-apps/extra.list 2>/dev/null)' || :
-            chroot "$T" flatpak config --system --unset languages || :
             umount "$T/run/zurbax-apps" || :
           fi
           %end

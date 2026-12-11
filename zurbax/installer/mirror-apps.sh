@@ -15,8 +15,8 @@
 #   apps.list   the apps to install, extra.list the extra refs
 # The installer mounts apps.sqfs and installs with
 # "flatpak install --sideload-repo", offline; updates come from Flathub later.
-# Only English translations are carried (the others download on the first
-# update). Apps that download their files from their maker at install time
+# All translations are carried: a translation pack copied only in part can't
+# be packed (ostree copies whole commits). Apps that download their files from their maker at install time
 # ("extra data") can't work offline and are skipped.
 set -euo pipefail
 LIST=$1; OUT=$2; shift 2
@@ -30,7 +30,6 @@ mkdir -p "$HOME"
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 # collection ID: needed to carry apps offline (and to install from the copy)
 flatpak --user remote-modify --collection-id=$COLL flathub
-flatpak --user config --set languages en
 mkdir -p "$REPO/.ostree"
 # no collection ID of its own (like create-usb's copy): its apps are then
 # listed in its summary under Flathub's collection, which is what flatpak reads
