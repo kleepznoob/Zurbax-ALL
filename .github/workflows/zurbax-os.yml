@@ -187,7 +187,8 @@ jobs:
           sudo rm -rf "$iso"
           df -h /big
       - name: Installer screenshots
-        if: contains(github.event.head_commit.message, '[iso]')
+        # only with "[test]" too: a plain ISO build goes straight to the upload
+        if: contains(github.event.head_commit.message, '[iso]') && contains(github.event.head_commit.message, '[test]')
         run: |
           sudo apt-get -qq install -y qemu-system-x86 python3-pil >/dev/null
           acc=tcg; [ -e /dev/kvm ] && { sudo chmod 666 /dev/kvm; acc=kvm; }
@@ -207,7 +208,7 @@ jobs:
           done
           ls -l shots
       - uses: actions/upload-artifact@v4
-        if: contains(github.event.head_commit.message, '[iso]')
+        if: contains(github.event.head_commit.message, '[iso]') && contains(github.event.head_commit.message, '[test]')
         with:
           name: installer-screenshots-${{ matrix.name }}
           path: shots/*.png
