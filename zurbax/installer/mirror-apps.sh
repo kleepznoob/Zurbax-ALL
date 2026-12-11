@@ -30,6 +30,8 @@ mkdir -p "$HOME"
 flatpak --user remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 # collection ID: needed to carry apps offline (and to install from the copy)
 flatpak --user remote-modify --collection-id=$COLL flathub
+# every language: a translation pack is then copied whole (see above)
+flatpak --user config --set languages "*"
 mkdir -p "$REPO/.ostree"
 # no collection ID of its own (like create-usb's copy): its apps are then
 # listed in its summary under Flathub's collection, which is what flatpak reads
