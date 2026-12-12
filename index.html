@@ -38,6 +38,8 @@
 </head>
 <body>
   <canvas id="dots" aria-hidden="true"></canvas>
+  <div class="grain" aria-hidden="true"></div>
+  <div class="cur" aria-hidden="true"></div><div class="cur-ring" aria-hidden="true"></div>
 
   <header class="top" id="top">
     <a class="brand" href="#top" aria-label="Zurbax home">
@@ -55,6 +57,15 @@
 
   <main>
     <section class="hero">
+      <div class="widgets" aria-hidden="true">
+        <div class="w w-alarm" data-depth="1.2"><small>Alarm</small><b class="dnum">07:30</b><span class="row">Weekdays <i class="tog"></i></span></div>
+        <div class="w w-wifi" data-depth="2"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 9a15 15 0 0 1 20 0M5 12.5a10.5 10.5 0 0 1 14 0M8.5 16a5.5 5.5 0 0 1 7 0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="19.5" r="1.4" fill="currentColor"/></svg><b>Tap to connect</b></div>
+        <div class="w w-chat" data-depth="0.8"><span>Did you try Zurbax yet? 👀</span><span class="me">Setting it up right now!</span><span>NICE 🎉</span></div>
+        <div class="w w-music" data-depth="1.6"><small>♫ Now playing</small><b>Golden Hour Drive</b><i class="bar"><i></i></i><span class="play">▶</span></div>
+        <div class="w w-focus" data-depth="1"><small>Focus</small><b class="dnum" id="focus">25:00</b><span>❚❚ Pause</span></div>
+        <div class="w w-weather" data-depth="2.4"><b class="dnum">21°</b></div>
+        <div class="w w-analog" data-depth="1.4"><i class="hh" id="hh"></i><i class="mh" id="mh"></i><i class="sh" id="sh"></i><i class="pin"></i></div>
+      </div>
       <p class="label in">Zurbax OS <i class="dot"></i> free <i class="dot"></i> for PCs</p>
       <h1 class="matrix" data-text="ZURBAX" aria-label="Zurbax">ZURBAX</h1>
       <p class="lead in">A calm, fast desktop made for gaming.<br>Looks like nothing else.</p>
@@ -65,6 +76,8 @@
       <a class="scroll" href="#look" aria-label="Scroll down"><i></i><i></i><i></i></a>
     </section>
 
+    <div class="marquee" aria-hidden="true"><div class="mq"><span>PLAY</span><i></i><span>CREATE</span><i></i><span>CHAT</span><i></i><span>CODE</span><i></i><span>STREAM</span><i></i><span>PLAY</span><i></i><span>CREATE</span><i></i><span>CHAT</span><i></i><span>CODE</span><i></i><span>STREAM</span><i></i></div></div>
+
     <section class="clock-band" aria-label="The Zurbax dot clock">
       <div class="dclock" id="dclock" aria-hidden="true">00:00</div>
       <p class="label"><span id="dday">—</span> <i class="dot"></i> the clock from your desktop</p>
@@ -74,9 +87,10 @@
       <p class="label reveal">01 <i class="dot"></i> the look</p>
       <h2 class="reveal">Black, white, one red dot.</h2>
       <p class="sub reveal">Dot-matrix numbers, thin lines, small mono labels and nothing that shouts. Every window, panel and widget follows the same calm design.</p>
-      <figure class="shot reveal-dots">
+      <div class="stage3d"><figure class="shot reveal-dots" id="shot3d">
         <img src="site/os-preview.jpg" alt="The Zurbax OS desktop" loading="lazy" width="1600" height="1000">
-      </figure>
+        <i class="shine"></i>
+      </figure></div>
     </section>
 
     <section class="block" id="games">
@@ -87,6 +101,20 @@
         <article class="card reveal"><div class="glyph" data-glyph="chip"></div><h3>NVIDIA driver built in</h3><p>The signed NVIDIA driver comes installed, ready for Secure Boot. No terminal needed.</p></article>
         <article class="card reveal"><div class="glyph" data-glyph="bolt"></div><h3>Game mode</h3><p>Performance mode, an FPS counter and screen recording, a key press away.</p></article>
         <article class="card reveal"><div class="glyph" data-glyph="shield"></div><h3>Secure Boot</h3><p>Boots with Secure Boot on, which newer anti-cheat systems ask for.</p></article>
+      </div>
+    </section>
+
+    <section class="block split" id="built">
+      <div class="split-art"><canvas id="logoDots" aria-label="The Zurbax logo, made of dots" role="img"></canvas></div>
+      <div class="split-text">
+        <p class="label reveal">✦ <i class="dot"></i> built different</p>
+        <h2 class="reveal">Every pixel is a dot.</h2>
+        <p class="sub reveal">The logo, the clock, the icons, the boot screen: Zurbax draws its world out of dots. Move your mouse over the logo and watch it react.</p>
+        <div class="stats reveal">
+          <div><b class="dnum" data-count="7">0</b><span>live widgets</span></div>
+          <div><b class="dnum" data-count="1">0</b><span>accent colour</span></div>
+          <div><b class="dnum" data-count="3">0</b><span>fonts, all free</span></div>
+        </div>
       </div>
     </section>
 
@@ -134,6 +162,7 @@
     </section>
   </main>
 
+  <div class="giant" id="giant" aria-hidden="true">ZURBAX</div>
   <footer class="foot">
     <div class="brand"><img src="site/logo.svg" alt="" width="22" height="22"><span>ZURBAX</span></div>
     <p class="label">zurbax.com <i class="dot"></i> <a href="chat/">Zurbax Chat</a> <i class="dot"></i> <a href="https://github.com/kleepznoob/Zurbax-ALL">Source</a></p>
