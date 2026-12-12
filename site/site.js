@@ -1,4 +1,4 @@
-/* zurbax.com: 3D dot ocean, live widgets, particle logo, cursor, tilt, reveals. */
+/* zurbax.com: 3D dot ocean, particle logo, cursor, tilt, reveals. */
 (function () {
   'use strict';
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -56,22 +56,12 @@
     while (ripples.length && now - ripples[0].t > 2500) ripples.shift();
   }
 
-  /* --------------------------------------------------- hero: title + widgets */
+  /* ------------------------------------------------------------ hero title */
   const title = $('.matrix');
   if (title) {
     const txt = title.dataset.text || title.textContent; title.textContent = '';
     [...txt].forEach((c, i) => { const s = document.createElement('span'); s.className = 'ch' + (i === 0 ? ' red' : ''); s.textContent = c; s.style.animationDelay = (0.25 + i * 0.09) + 's'; title.appendChild(s); });
   }
-  const widgets = $$('.w');
-  let focusLeft = 25 * 60;
-  const focusEl = $('#focus');
-  setInterval(() => { focusLeft = focusLeft > 0 ? focusLeft - 1 : 25 * 60; if (focusEl) focusEl.textContent = String(Math.floor(focusLeft / 60)).padStart(2, '0') + ':' + String(focusLeft % 60).padStart(2, '0'); }, 1000);
-  const hh = $('#hh'), mh = $('#mh'), sh = $('#sh');
-  function hands() {
-    const d = new Date(), s = d.getSeconds() + d.getMilliseconds() / 1000, m = d.getMinutes() + s / 60, h = (d.getHours() % 12) + m / 60;
-    if (hh) { hh.style.transform = `rotate(${h * 30}deg)`; mh.style.transform = `rotate(${m * 6}deg)`; sh.style.transform = `rotate(${s * 6}deg)`; }
-  }
-
   /* ------------------------------------------------------------- dot clock */
   const clock = $('#dclock'), day = $('#dday');
   function tick() {
@@ -186,9 +176,6 @@
   /* -------------------------------------------------- one loop for everything */
   function loop(now) {
     ocean(now);
-    hands();
-    // widgets drift with the mouse (deeper ones move more)
-    widgets.forEach((w) => { const d = +w.dataset.depth || 1; w.style.transform = `translate(${mouse.nx * d * -28}px, ${mouse.ny * d * -22 - scrollY * d * 0.12}px)`; });
     if (cur && document.body.classList.contains('has-cursor')) {
       rp.x += (mouse.x - rp.x) * 0.18; rp.y += (mouse.y - rp.y) * 0.18;
       cur.style.transform = `translate(${mouse.x}px, ${mouse.y}px)`; ring.style.transform = `translate(${rp.x}px, ${rp.y}px)`;
@@ -197,7 +184,7 @@
     if (logoRect) logoFrame();
     if (!document.hidden) requestAnimationFrame(loop);
   }
-  if (reduce) { ocean(0); hands(); setInterval(hands, 1000); }
+  if (reduce) { ocean(0); }
   else { requestAnimationFrame(loop); document.addEventListener('visibilitychange', () => { if (!document.hidden) requestAnimationFrame(loop); }); }
 
   /* ------------------------------------------------------- scroll reveals */
