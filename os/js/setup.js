@@ -12,6 +12,7 @@
   // The first-boot app picker: Flathub IDs, name, what it's for, on by default.
   const APP_GROUPS = [
     ['Games', [
+      ['com.valvesoftware.Steam', 'Steam', 'Your Steam library', true],
       ['com.heroicgameslauncher.hgl', 'Heroic Games Launcher', 'Epic Games (Fortnite), GOG and Amazon games', true],
       ['org.vinegarhq.Sober', 'Sober', 'Roblox'],
       ['org.prismlauncher.PrismLauncher', 'Prism Launcher', 'Minecraft'],

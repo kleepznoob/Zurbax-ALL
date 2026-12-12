@@ -1,29 +1,26 @@
 #!/bin/sh
 # zurbax-autologin: start the Zurbax session straight after boot, without a
 # login screen (the Zurbax lock screen asks for the password when set).
-# Run before the display manager: logs in the first administrator account.
+# Runs before greetd: logs in the first administrator account once per boot;
+# after a log out greetd shows a plain text login.
 user=$(getent group wheel | cut -d: -f4 | tr ',' '\n' | while read -r u; do
 	[ -n "$u" ] || continue
 	uid=$(id -u "$u" 2>/dev/null) || continue
 	[ "$uid" -ge 1000 ] && { echo "$u"; break; }
 done)
 [ -n "$user" ] || user=$(getent passwd | awk -F: '$3 >= 1000 && $3 < 60000 { print $1; exit }')
-[ -n "$user" ] || exit 0
-# The base's login screen is SDDM or, on newer KDE, Plasma Login Manager (an
-# SDDM fork with its own config directory): set autologin for both.
-for d in /etc/sddm.conf.d /etc/plasmalogin.conf.d; do
-	mkdir -p "$d"
-	cat >"$d/zz-zurbax.conf" <<EOC
-# written at boot by zurbax-autologin
-[Autologin]
-User=$user
-Session=zurbax.desktop
-Relogin=true
-EOC
-done
-# a main config file is read last and wins over the directories: drop any
-# autologin settings of its own
-for f in /etc/sddm.conf /etc/plasmalogin.conf; do
-	[ -f "$f" ] && sed -i '/^\[Autologin\]/,/^\[/{/^\(User\|Session\)=/d}' "$f"
-done
+mkdir -p /etc/greetd
+{
+	echo '# written at boot by zurbax-autologin'
+	echo '[terminal]'
+	echo 'vt = 1'
+	echo '[default_session]'
+	echo 'command = "agreety --cmd /usr/bin/zurbax-session"'
+	echo 'user = "greetd"'
+	if [ -n "$user" ]; then
+		echo '[initial_session]'
+		echo 'command = "/usr/bin/zurbax-session"'
+		echo "user = \"$user\""
+	fi
+} >/etc/greetd/config.toml
 exit 0

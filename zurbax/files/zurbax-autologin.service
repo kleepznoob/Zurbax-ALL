@@ -1,6 +1,6 @@
 [Unit]
 Description=Log in to Zurbax OS automatically
-Before=display-manager.service
+Before=greetd.service display-manager.service
 After=systemd-user-sessions.service
 
 [Service]

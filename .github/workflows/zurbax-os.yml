@@ -1,9 +1,11 @@
-# Builds Zurbax OS on its gaming base (zurbax/Containerfile) for NVIDIA and
-# for AMD/Intel graphics. The images are built and tested on the runner only
+# Builds Zurbax OS (zurbax/Containerfile: Universal Blue's minimal Fedora base,
+# Universal Blue's signed NVIDIA driver, Zurbax) for NVIDIA graphics. The images are built and tested on the runner only
 # (nothing is pushed to a registry). With "[iso]" in the commit message it also
 # makes installer ISOs; with "[vm]" a test disk image (qcow2). Those are
-# uploaded to buzzheavier.com and the links printed in the job summary. Apps
-# are not on the ISO: the first-boot setup offers them, from Flathub.
+# uploaded to buzzheavier.com and the links printed in the job summary. An ISO
+# is only uploaded after it has installed itself onto a virtual disk and the
+# installed system has booted. Apps are not on the ISO: the first-boot setup
+# offers them, from Flathub.
 name: Zurbax OS
 on:
   push:
@@ -25,10 +27,10 @@ jobs:
       matrix:
         include:
           - name: nvidia
-            base: ghcr.io/ublue-os/bazzite-nvidia-open:stable
+            nvidia: 1
           # AMD / Intel graphics: paused for now, add back when wanted
           # - name: amd
-          #   base: ghcr.io/ublue-os/bazzite:stable
+          #   nvidia: 0
     runs-on: ubuntu-24.04
     timeout-minutes: 300
     env:
@@ -69,15 +71,16 @@ jobs:
       - name: Build the image
         run: |
           sudo podman build --pull=newer -f zurbax/Containerfile \
-            --build-arg BASE_IMAGE=${{ matrix.base }} -t "$IMAGE" .
+            --build-arg NVIDIA=${{ matrix.nvidia }} -t "$IMAGE" .
           sudo podman images
       - name: Check the image
         run: |
           r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
           r 'sway --version; foot --version | head -1; firefox --version; python3 -m py_compile /usr/bin/zurbax-hostd && echo hostd ok'
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
-          r 'systemctl is-enabled zurbax-autologin.service; ls /etc/sddm.conf.d /usr/lib/sddm/sddm.conf.d 2>/dev/null; rpm -q sddm gdm 2>/dev/null || true'
-          r 'rpm -q kernel kernel-core 2>/dev/null | head -2; ls /usr/lib/modules'
+          r 'systemctl is-enabled zurbax-autologin.service greetd.service NetworkManager.service; systemctl get-default'
+          r 'rpm -q kernel-core greetd; ls /usr/lib/modules; ls /etc/pki/akmods/certs/ 2>/dev/null'
+          if [ "${{ matrix.nvidia }}" = 1 ]; then r 'rpm -q kmod-nvidia nvidia-driver && modinfo -k "$(ls /usr/lib/modules)" nvidia | grep -E "^(version|signer|sig_key)"'; fi
       - name: Disk image settings
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
         run: |
@@ -91,17 +94,17 @@ jobs:
           groups = ["wheel"]
           EOF
           # Interactive install: the installer asks for the disk and your account
-          # (nothing is wiped without asking). Afterwards it queues the base's
-          # Secure Boot key, like the base's own installer: on the first reboot
-          # confirm it once with the password "universalblue" (needed for
-          # Secure Boot, which Easy Anti-Cheat requires).
+          # (nothing is wiped without asking). Afterwards it queues the NVIDIA
+          # driver's Secure Boot key: on the first reboot confirm it once with
+          # the password "universalblue" (needed for Secure Boot, which Easy
+          # Anti-Cheat requires).
           cat > config-iso.toml <<'EOF'
           [customizations.installer.kickstart]
           contents = """
           graphical
           %post --log=/root/zurbax-post.log
-          key=/etc/pki/akmods/certs/akmods-ublue.der
-          if [ -e "$key" ] && command -v mokutil >/dev/null; then
+          key=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null | head -1)
+          if [ -n "$key" ] && command -v mokutil >/dev/null; then
             mokutil --timeout -1 || :
             printf 'universalblue\\nuniversalblue\\n' | mokutil --import "$key" || :
           fi
@@ -186,6 +189,107 @@ jobs:
           RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
           sudo rm -rf "$iso"
           df -h /big
+      - name: Install test (automatic install onto a virtual disk, then boot it)
+        if: contains(github.event.head_commit.message, '[iso]')
+        timeout-minutes: 75
+        run: |
+          sudo apt-get -qq install -y qemu-system-x86 qemu-utils ovmf python3-pil >/dev/null
+          sudo chmod 666 /dev/kvm
+          iso=/big/output/zurbax-styled.iso; mkdir -p shots it
+          label=$(xorriso -indev "$iso" -pvd_info 2>/dev/null | sed -n 's/^Volume Id *: //p' | sed 's/ *$//')
+          echo "ISO label: $label"
+          xorriso -indev "$iso" -find / -maxdepth 1 -name '*.ks' 2>/dev/null
+          for f in $(xorriso -indev "$iso" -find / -maxdepth 1 -name '*.ks' 2>/dev/null | tr -d "'"); do
+            xorriso -osirrox on -indev "$iso" -extract "$f" "it/$(basename "$f")" >/dev/null 2>&1
+          done
+          kern=$(xorriso -indev "$iso" -find / -name vmlinuz 2>/dev/null | tr -d "'" | head -1)
+          init=$(xorriso -indev "$iso" -find / -name initrd.img 2>/dev/null | tr -d "'" | head -1)
+          xorriso -osirrox on -indev "$iso" -extract "$kern" it/vmlinuz -extract "$init" it/initrd.img >/dev/null 2>&1
+          for f in it/*.ks; do echo "=== $f"; cat "$f"; done
+          # the ISO's own kickstart, made fully automatic for the test: whole disk,
+          # a test user, power off when done; the Secure Boot key step is left out
+          # (it would wait at the firmware's key screen on the test boot)
+          cat > mkks.py <<'PY'
+          import glob, os, re, sys
+          ks = {os.path.basename(f): open(f).read() for f in glob.glob("it/*.ks")}
+          main = next((n for n, t in ks.items() if re.search(r"^ostreecontainer", t, re.M)), None)
+          if not main:
+              sys.exit("no ostreecontainer kickstart on the ISO")
+          def expand(text):   # inline %include of files that are on the ISO
+              return re.sub(r"^%include\s+(\S+)\s*$", lambda m: expand(ks.get(os.path.basename(m.group(1)), m.group(0))), text, flags=re.M)
+          text = expand(ks[main])
+          drop = re.compile(r"^(graphical|text|cmdline|reboot|poweroff|halt|zerombr|clearpart|autopart|part|rootpw|user|bootloader|lang|keyboard|timezone)(\s|$)")
+          out, sect = [], None
+          for line in text.splitlines():
+              if sect is not None:
+                  sect.append(line)
+                  if line.strip() == "%end":
+                      if "mokutil" not in "\n".join(sect):
+                          out += sect
+                      sect = None
+                  continue
+              if line.startswith("%"):
+                  sect = [line]; continue
+              if not drop.match(line):
+                  out.append(line)
+          head = ["text", "zerombr", "clearpart --all --initlabel --disklabel=gpt", "autopart --nohome",
+                  "lang en_US.UTF-8", "keyboard us", "timezone UTC", "rootpw --lock",
+                  "user --name=zurbax --password=zurbax --groups=wheel",
+                  'bootloader --append="console=tty0 console=ttyS0,115200"', "poweroff"]
+          open("it/ks.cfg", "w").write("\n".join(head + out) + "\n")
+          PY
+          python3 mkks.py
+          echo "=== test kickstart"; cat it/ks.cfg
+          xorriso -as mkisofs -quiet -V ZKS -o it/ks.iso it/ks.cfg
+          qemu-img create -q -f qcow2 it/disk.qcow2 64G
+          cp /usr/share/OVMF/OVMF_VARS_4M.fd it/vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd it/vars.fd
+          code=$(ls /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd 2>/dev/null | head -1)
+          fw="-drive if=pflash,format=raw,readonly=on,file=$code -drive if=pflash,format=raw,file=it/vars.fd"
+          echo "== installing (up to 45 min)"
+          set +e
+          timeout 2700 qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
+            -drive file=it/disk.qcow2,if=virtio -cdrom "$iso" -drive file=it/ks.iso,media=cdrom,if=ide,index=3 \
+            -kernel it/vmlinuz -initrd it/initrd.img \
+            -append "inst.stage2=hd:LABEL=$label inst.ks=hd:LABEL=ZKS:/ks.cfg inst.text console=ttyS0,115200" \
+            -nic user,model=virtio-net-pci -display none -serial file:it/install.log
+          rc=$?; set -e
+          tail -c 20000 it/install.log > shots/install-log-tail.txt
+          tail -60 it/install.log
+          [ $rc -eq 0 ] || { echo "the install did not finish (qemu: $rc)"; exit 1; }
+          if grep -q -a -i -E 'traceback|an unknown error has occurred|installation failed' it/install.log; then echo "the installer reported an error"; exit 1; fi
+          echo "== booting the installed system"
+          qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 $fw -drive file=it/disk.qcow2,if=virtio \
+            -vga virtio -nic user,model=virtio-net-pci -display none -qmp unix:qmp.sock,server,nowait \
+            -serial file:it/boot.log -daemonize
+          cat > qmp.py <<'PY'
+          import json, socket, sys, time
+          from PIL import Image
+          s = socket.socket(socket.AF_UNIX); s.connect("qmp.sock"); f = s.makefile("rw")
+          f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
+          f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
+          time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
+          PY
+          # up: the serial console shows a login (the installed system logs there), or
+          # the screen shows the Zurbax desktop (lots of colours, not a text console)
+          ok=0
+          for t in $(seq 1 30); do
+            sleep 10
+            if grep -q -a -E 'login:|greetd' it/boot.log; then ok=1; break; fi
+          done
+          sleep 60; python3 qmp.py installed-desktop
+          colours=$(python3 -c "from PIL import Image; print(len(Image.open('shots/installed-desktop.png').convert('RGB').getcolors(1 << 24) or []))")
+          echo "colours on screen: $colours"
+          [ "$colours" -gt 300 ] && ok=1
+          tail -c 20000 it/boot.log > shots/boot-log-tail.txt
+          grep -a -E 'FAILED|greetd|zurbax' it/boot.log | tail -30 || true
+          [ $ok = 1 ] || { echo "the installed system did not come up"; exit 1; }
+          echo "install and first boot OK"
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.event.head_commit.message, '[iso]')
+        with:
+          name: install-test-${{ matrix.name }}
+          path: shots/*
+          retention-days: 7
       - name: Installer screenshots
         # only with "[test]" too: a plain ISO build goes straight to the upload
         if: contains(github.event.head_commit.message, '[iso]') && contains(github.event.head_commit.message, '[test]')

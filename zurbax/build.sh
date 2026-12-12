@@ -1,22 +1,63 @@
 #!/usr/bin/bash
-# Runs inside the image build (zurbax/Containerfile), on top of the base.
-# Puts Zurbax OS on it and hides the base's own desktop, login screen and
-# branding: the PC boots straight into Zurbax. The base's kernel, drivers,
-# Secure Boot keys and gaming setup stay as they are (that is what Easy
-# Anti-Cheat for Linux checks), so nothing below touches the kernel, its
-# modules or the boot chain.
+# Runs inside the image build (zurbax/Containerfile), on top of Universal
+# Blue's minimal Fedora base (base-main: Fedora's signed kernel, no desktop).
+# Adds the NVIDIA driver (NVIDIA=1), the hardware and gaming basics, and
+# Zurbax OS itself, which boots straight into its own desktop.
 set -euo pipefail
 Z=/tmp/zurbax
 D=$Z/distro/package
+AK=/tmp/akmods-rpms
 say() { printf '\n== %s\n' "$*"; }
 
-say "packages"
-dnf5 -y install --setopt=install_weak_deps=False \
+say "base"
+grep -E '^(NAME|VERSION_ID)=' /usr/lib/os-release
+rpm -q kernel-core
+
+say "hardware, sound, network and gaming basics"
+dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
 	sway foot firefox xdg-desktop-portal-wlr xdg-desktop-portal-gtk \
-	wf-recorder grim brightnessctl python3
+	wf-recorder grim brightnessctl python3 greetd \
+	NetworkManager NetworkManager-wifi NetworkManager-bluetooth wpa_supplicant iwlwifi-mvm-firmware \
+	bluez bluez-obexd linux-firmware alsa-ucm alsa-sof-firmware \
+	pipewire wireplumber pipewire-pulseaudio pipewire-alsa pipewire-jack-audio-connection-kit \
+	mesa-dri-drivers mesa-vulkan-drivers vulkan-loader mesa-va-drivers \
+	flatpak xdg-user-dirs polkit udisks2 upower power-profiles-daemon \
+	gamemode exfatprogs ntfs-3g unzip zip mokutil \
+	google-noto-sans-fonts google-noto-emoji-fonts
+# the ones Zurbax can't run without (a package name that changed is skipped above)
+rpm -q sway firefox greetd NetworkManager pipewire wireplumber flatpak python3 mesa-dri-drivers
 # our sway: 1.12 with the Zurbax title bar buttons (built in the first stage)
 install -m 0755 $Z/sway /usr/bin/sway
 sway --version
+
+if [ "${NVIDIA:-0}" = 1 ]; then
+	say "NVIDIA driver (Universal Blue's signed akmods, their install steps)"
+	. $AK/kmods/nvidia-vars
+	have=$(rpm -q --qf '%{VERSION}-%{RELEASE}.%{ARCH}\n' kernel-core | head -1)
+	if [ "$have" != "$KERNEL_VERSION" ]; then
+		echo "The base's kernel ($have) is not the one the NVIDIA driver was built for ($KERNEL_VERSION)."
+		echo "Rebuild when Universal Blue's base-main and akmods-nvidia-open match again."
+		exit 1
+	fi
+	AKMODNV_PATH=$AK IMAGE_NAME=base bash $AK/ublue-os/nvidia-install.sh
+	# no early boot with nouveau, and modesetting for Wayland
+	if ! grep -rqs nouveau /usr/lib/bootc/kargs.d; then
+		mkdir -p /usr/lib/bootc/kargs.d
+		printf 'kargs = ["rd.driver.blacklist=nouveau", "modprobe.blacklist=nouveau", "nvidia-drm.modeset=1", "nvidia-drm.fbdev=1"]\n' \
+			>/usr/lib/bootc/kargs.d/00-zurbax-nvidia.toml
+	fi
+	cat /usr/lib/bootc/kargs.d/*.toml
+	rpm -q kmod-nvidia nvidia-driver
+fi
+
+say "Secure Boot key for the driver (enrolled by the installer)"
+key=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null | head -1 || true)
+echo "key: ${key:-none}"
+if [ "${NVIDIA:-0}" = 1 ] && [ -z "$key" ]; then echo "no akmods signing key in the image"; exit 1; fi
+
+say "boot image (initramfs) with the drivers"
+kver=$(ls /usr/lib/modules | head -1)
+dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
 
 say "Zurbax shell and services"
 rm -rf /usr/share/zurbax/shell
@@ -54,7 +95,7 @@ OV=$Z/distro/board/zurbax/rootfs-overlay
 install -D -m 0644 $OV/etc/xdg/foot/foot.ini /etc/xdg/foot/foot.ini
 install -D -m 0644 $OV/etc/fonts/conf.d/60-zurbax.conf /etc/fonts/conf.d/60-zurbax.conf
 
-say "only the Zurbax session, logged in at boot"
+say "only the Zurbax session, logged in at boot (greetd)"
 install -D -m 0644 $Z/edition/files/zurbax.desktop /usr/share/wayland-sessions/zurbax.desktop
 for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; do
 	[ -e "$f" ] || continue
@@ -62,18 +103,15 @@ for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; d
 done
 install -D -m 0755 $Z/edition/files/zurbax-autologin /usr/libexec/zurbax/zurbax-autologin
 install -D -m 0644 $Z/edition/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
-systemctl enable zurbax-autologin.service
+systemctl enable zurbax-autologin.service greetd.service NetworkManager.service bluetooth.service
+systemctl set-default graphical.target
 echo "display manager: $(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || echo none)"
-ls -d /usr/lib/sddm/sddm.conf.d /etc/sddm.conf* /usr/lib/plasmalogin* /etc/plasmalogin* /usr/share/plasmalogin* 2>/dev/null || true
-grep -rs -A3 '^\[Autologin\]' /etc/sddm.conf /etc/sddm.conf.d /usr/lib/sddm /etc/plasmalogin.conf /etc/plasmalogin.conf.d /usr/lib/plasmalogin* || true
 
-say "base and KDE apps out of the app list"
-# The apps stay installed (the base's tools use some of them); they just don't
-# show up in the Zurbax launcher. Steam, Lutris and the like stay visible.
+say "tools that aren't part of Zurbax out of the app list"
 for f in /usr/share/applications/*.desktop; do
 	n=$(basename "$f" .desktop)
 	case "$n" in
-		org.kde.*|kde-*|kcm_*|*plasma*|*bazzite*|bbrew|discourse|*ujust*|steamos*|systemsettings|*sddm*|*yafti*|waydroid*|*IBus*|ibus*|htop|nvtop|btop|org.gnome.Ptyxis|foot|footclient|foot-server)
+		*ublue*|*ujust*|htop|nvtop|btop|foot|footclient|foot-server|nvidia-settings)
 			grep -q '^NoDisplay=true' "$f" || { echo "hiding $n"; sed -i '/^\[Desktop Entry\]/a NoDisplay=true' "$f"; } ;;
 	esac
 done
@@ -81,69 +119,27 @@ done
 # Apps are not in the image or on the ISO: the first-boot setup (os/js/setup.js)
 # offers a list to pick from and installs them from Flathub.
 
-say "the base out of reach"
-# The base stays only as the base: kernel, drivers, Secure Boot key and the
-# services that set up the hardware. Everything a user could open, run or see
-# goes: its command tool (ujust) and recipes, its setup portal, its first-boot
-# app installer and autostart entries. Its own tools go when nothing refers to
-# them; its command tool and rollback helper are root only; tools that apps or
-# services use (Steam starts through bazzite-steam) stay.
-inuse() {   # does anything the system runs refer to this tool?
-	grep -rlsF --exclude="$(basename "$1")" "$(basename "$1")" \
-		/usr/lib/systemd/system /usr/lib/systemd/user /usr/libexec /usr/lib/udev /usr/bin /usr/sbin 2>/dev/null | grep -q .
-}
-# its updater app (it would update to the stock base) and its setup portal:
-# gone, with their launcher entries
-for f in /usr/bin/bazzite-updater /usr/bin/yafti /usr/bin/yafti_gtk.py; do
-	[ -e "$f" ] || continue
-	for d in $(grep -lsF "$(basename "$f")" /usr/share/applications/*.desktop); do echo "removing $d"; rm -f "$d"; done
-	echo "removing $f"; rm -f "$f"
-done
-for f in /usr/bin/ujust /usr/bin/ujust-* /usr/bin/*yafti* /usr/bin/*bazzite* /usr/bin/*ublue*; do
-	[ -e "$f" ] || continue
-	if grep -qsF "$(basename "$f")" /usr/share/applications/*.desktop; then
-		echo "kept (an app starts with it): $f"   # e.g. Steam starts through bazzite-steam
-	elif case "$f" in */ujust|*-rollback-helper) true ;; *) false ;; esac; then
-		echo "root only: $f"; chmod 0700 "$f"
-	elif inuse "$f"; then
-		echo "kept (the system uses it): $f"
-	else
-		echo "removing $f"; rm -f "$f"
-	fi
-done
-# /usr/libexec helpers are not commands anyone types; services (some run as
-# the user, like the NVIDIA runtime sync for Flatpak apps) still need them.
-[ -e /usr/bin/ujust ] || rm -rf /usr/share/ublue-os/just /usr/share/bash-completion/completions/ujust \
-	/usr/share/fish/vendor_completions.d/ujust.fish /usr/share/zsh/site-functions/_ujust
-[ -e /usr/bin/yafti ] || rm -rf /usr/share/yafti
-# its first-boot app installer and app store prompts: Zurbax has its own apps
-for u in bazzite-flatpak-manager.service ublue-flatpak-manager.service yafti.service; do
-	if [ -e /usr/lib/systemd/system/$u ]; then echo "masking $u"; ln -sf /dev/null /etc/systemd/system/$u; fi
-done
-for d in /usr/lib/systemd/user /etc/systemd/user; do
-	# its per-user first-login setup and its announcements; its fixes and the
-	# NVIDIA Flatpak runtime sync keep running
-	for u in $d/bazzite-user-setup.service $d/*yafti* $d/*announcement*; do
-		[ -e "$u" ] || continue
-		echo "masking user unit $(basename "$u")"; mkdir -p /etc/systemd/user; ln -sf /dev/null "/etc/systemd/user/$(basename "$u")"
-	done
-done
-rm -fv /etc/xdg/autostart/*bazzite* /etc/xdg/autostart/*ublue* /etc/xdg/autostart/*yafti* /etc/xdg/autostart/*steamos*
-# the base's fastfetch logo and shell aliases (Zurbax has zfetch)
-for f in /etc/profile.d/*bazzite* /etc/profile.d/*ublue* /etc/profile.d/*fastfetch* /etc/fish/conf.d/*bazzite* /etc/fish/conf.d/*ublue*; do
+say "the base's own tools out of the way"
+# base-main's command tool (ujust), its welcome banner and its own updater:
+# Zurbax has its own; the kernel and driver updates come with new Zurbax images.
+for f in /usr/bin/ujust /usr/bin/ujust-*; do
 	if [ -e "$f" ]; then echo "removing $f"; rm -f "$f"; fi
 done
+rm -rf /usr/share/ublue-os/just /usr/share/bash-completion/completions/ujust \
+	/usr/share/fish/vendor_completions.d/ujust.fish /usr/share/zsh/site-functions/_ujust
+for u in ublue-flatpak-manager.service ublue-update.timer uupd.timer rpm-ostreed-automatic.timer; do
+	if [ -e /usr/lib/systemd/system/$u ]; then echo "masking $u"; ln -sf /dev/null /etc/systemd/system/$u; fi
+done
+rm -fv /etc/xdg/autostart/*ublue*
 
 say "Zurbax name and look at boot"
-# ID=fedora: the base is Fedora underneath, and the installer builder only knows
-# real distributions. The kernel, drivers and Secure Boot keys (what Easy
-# Anti-Cheat checks) stay the base's.
+# ID=fedora: the installer builder only knows real distributions.
 sed -i -e 's/^NAME=.*/NAME="Zurbax OS"/' -e 's/^PRETTY_NAME=.*/PRETTY_NAME="Zurbax OS"/' -e 's/^ID=.*/ID=fedora/' /usr/lib/os-release
 sed -i -E '/[Bb]azzite|[Uu]blue|[Uu]niversal ?[Bb]lue/d' /usr/lib/os-release
 echo zurbax > /etc/hostname
 sed -i '/^DEFAULT_HOSTNAME=/d' /usr/lib/os-release
 echo 'DEFAULT_HOSTNAME="zurbax"' >> /usr/lib/os-release
-# the base's terminal welcome banner and ujust tips
+# the base's terminal welcome banner
 for f in /etc/profile.d/*motd* /etc/profile.d/*ublue* /usr/etc/profile.d/*motd*; do
 	if [ -e "$f" ]; then echo "removing banner $f"; rm -f "$f"; fi
 done
@@ -152,11 +148,8 @@ mkdir -p /etc/skel/.config && touch /etc/skel/.config/no-show-user-motd
 grep -E '^(NAME|PRETTY_NAME|ID|ID_LIKE|VERSION_ID)=' /usr/lib/os-release
 
 say "anything of the base still in sight"
-# report only: what a user could still see or run (the build log lists it)
-grep -i -E 'bazzite|ublue' /usr/lib/os-release | sed 's,^,os-release: ,' || true
-ls /usr/bin | grep -i -E 'bazzite|ublue|ujust|yafti' | sed 's,^,command: ,' || true
-grep -L '^NoDisplay=true' $(grep -l -i -E 'bazzite|ublue|yafti' /usr/share/applications/*.desktop 2>/dev/null) 2>/dev/null | sed 's,^,app: ,' || true
-ls /etc/xdg/autostart 2>/dev/null | sed 's,^,autostart: ,' || true
-echo "boot splash: $(plymouth-set-default-theme 2>/dev/null || grep -s Theme= /etc/plymouth/plymouthd.conf /usr/share/plymouth/plymouthd.defaults)"
+grep -i -E 'ublue|universal blue' /usr/lib/os-release | sed 's,^,os-release: ,' || true
+ls /usr/bin | grep -i -E 'ublue|ujust|bazzite' | sed 's,^,command: ,' || true
+ls /usr/share/wayland-sessions /etc/xdg/autostart 2>/dev/null | sed 's,^,  ,' || true
 
 say "done"
