@@ -1,0 +1,10 @@
+# zurbax.com serves only the website: the page, its files, the in-browser
+# Zurbax OS demo (os/) and Zurbax Chat (chat/). Everything else stays out.
+distro/
+zurbax/
+chat-desktop/
+supabase/
+docs/
+.github/
+.dl/
+README.md
