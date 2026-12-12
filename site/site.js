@@ -65,6 +65,7 @@
   /* ------------------------------------------------------------- dot clock */
   const clock = $('#dclock'), day = $('#dday');
   function tick() {
+    if (!clock) return;
     const d = new Date(), h = String(d.getHours()).padStart(2, '0'), m = String(d.getMinutes()).padStart(2, '0');
     clock.innerHTML = h + '<span class="c">:</span><span class="m">' + m + '</span>';
     day.textContent = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });

@@ -32,12 +32,5 @@
         }
       ]
     }
-  ],
-  "redirects": [
-    {
-      "source": "/download",
-      "destination": "/#get",
-      "permanent": false
-    }
   ]
 }

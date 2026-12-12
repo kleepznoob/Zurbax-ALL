@@ -6,6 +6,7 @@
 <title>Zurbax OS: the free gaming OS for PCs</title>
 <meta name="description" content="Zurbax OS is a free operating system for gaming PCs with its own black-and-white, dot-matrix look. Steam and Epic Games ready, NVIDIA driver built in.">
 <meta name="application-name" content="Zurbax OS">
+<meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="canonical" href="https://www.zurbax.com/">
@@ -28,6 +29,7 @@
 <meta name="twitter:image" content="https://www.zurbax.com/site/og-image.png">
 <script type="application/ld+json">
 {"@context":"https://schema.org","@graph":[
+ {"@type":"WebPage","@id":"https://www.zurbax.com/","url":"https://www.zurbax.com/","name":"Zurbax OS: the free gaming OS for PCs","isPartOf":{"@id":"https://www.zurbax.com/#site"},"primaryImageOfPage":"https://www.zurbax.com/site/os-preview.jpg"},
  {"@type":"WebSite","@id":"https://www.zurbax.com/#site","name":"Zurbax","alternateName":"Zurbax OS","url":"https://www.zurbax.com/"},
  {"@type":"Organization","@id":"https://www.zurbax.com/#org","name":"Zurbax","url":"https://www.zurbax.com/","logo":"https://www.zurbax.com/site/logo-512.png"},
  {"@type":"SoftwareApplication","name":"Zurbax OS","operatingSystem":"Linux","applicationCategory":"OperatingSystem","description":"A free operating system for gaming PCs with its own dot-matrix look. Steam and Epic Games ready, NVIDIA driver built in.","url":"https://www.zurbax.com/","image":"https://www.zurbax.com/site/og-image.png","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"publisher":{"@id":"https://www.zurbax.com/#org"}}
@@ -47,12 +49,12 @@
       <span>ZURBAX</span>
     </a>
     <nav aria-label="Main">
-      <a href="#look">Look</a>
-      <a href="#games">Games</a>
-      <a href="#apps">Apps</a>
-      <a href="#get">Get it</a>
+      <a href="/games/">Games</a>
+      <a href="/apps/">Apps</a>
+      <a href="/download/">Download</a>
+      <a href="/os/">Try it</a>
     </nav>
-    <a class="pill red" href="#get">Download</a>
+    <a class="pill red" href="/download/">Download</a>
   </header>
 
   <main>
@@ -61,7 +63,7 @@
       <h1 class="matrix" data-text="ZURBAX" aria-label="Zurbax">ZURBAX</h1>
       <p class="lead in">A calm, fast desktop made for gaming.<br>Looks like nothing else.</p>
       <div class="cta in">
-        <a class="pill red big" href="#get"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download</a>
+        <a class="pill red big" href="/download/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Download</a>
         <a class="pill big" href="os/"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg>Try it in your browser</a>
       </div>
       <a class="scroll" href="#look" aria-label="Scroll down"><i></i><i></i><i></i></a>
@@ -87,6 +89,7 @@
     <section class="block" id="games">
       <p class="label reveal">02 <i class="dot"></i> games</p>
       <h2 class="reveal">Made for playing.</h2>
+      <p class="sub reveal"><a class="more" href="/games/">Everything about games on Zurbax →</a></p>
       <div class="grid">
         <article class="card reveal"><div class="glyph" data-glyph="controller"></div><h3>Steam and Epic Games</h3><p>Steam and the Heroic launcher (Epic Games, GOG, Amazon) are one tick away when you set up.</p></article>
         <article class="card reveal"><div class="glyph" data-glyph="chip"></div><h3>NVIDIA driver built in</h3><p>The signed NVIDIA driver comes installed, ready for Secure Boot. No terminal needed.</p></article>
@@ -114,6 +117,7 @@
       <h2 class="reveal">Pick your apps on first boot.</h2>
       <p class="sub reveal">The first time you start Zurbax, tick what you want: games, chat, office, creative tools, code. They download in the background while you finish setting up.</p>
       <div class="chips reveal" id="chips"></div>
+      <p class="sub reveal" style="margin-top:22px"><a class="more" href="/apps/">See all the apps →</a></p>
     </section>
 
     <section class="block" id="feel">
@@ -156,7 +160,7 @@
   <div class="giant" id="giant" aria-hidden="true">ZURBAX</div>
   <footer class="foot">
     <div class="brand"><img src="site/logo.svg" alt="" width="22" height="22"><span>ZURBAX</span></div>
-    <p class="label">zurbax.com <i class="dot"></i> <a href="chat/">Zurbax Chat</a> <i class="dot"></i> <a href="https://github.com/kleepznoob/Zurbax-ALL">Source</a></p>
+    <p class="label"><a href="/games/">Games</a> <i class="dot"></i> <a href="/apps/">Apps</a> <i class="dot"></i> <a href="/download/">Download</a> <i class="dot"></i> <a href="/os/">Try it</a> <i class="dot"></i> <a href="/chat/">Zurbax Chat</a> <i class="dot"></i> <a href="https://github.com/kleepznoob/Zurbax-ALL">Source</a></p>
   </footer>
 
   <script src="site/site.js" defer></script>
