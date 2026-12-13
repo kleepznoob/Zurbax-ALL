@@ -102,6 +102,7 @@ jobs:
           [customizations.installer.kickstart]
           contents = """
           graphical
+          network --hostname=zurbax
           %post --log=/root/zurbax-post.log
           key=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null | head -1)
           if [ -n "$key" ] && command -v mokutil >/dev/null; then
@@ -232,7 +233,7 @@ jobs:
           head = ["text", "zerombr", "clearpart --all --initlabel --disklabel=gpt", "autopart --nohome",
                   "lang en_US.UTF-8", "keyboard us", "timezone UTC", "rootpw --lock",
                   "user --name=zurbax --password=zurbax --groups=wheel",
-                  'bootloader --append="console=tty0 console=ttyS0,115200"', "poweroff"]
+                  'bootloader --append="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"', "poweroff"]
           open("it/ks.cfg", "w").write("\n".join(head + out) + "\n")
           PY
           python3 mkks.py
@@ -283,20 +284,15 @@ jobs:
           f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
           time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
           PY
-          # up: the serial console shows a login (the installed system logs there), or
-          # the screen shows the Zurbax desktop (lots of colours, not a text console)
-          ok=0
-          for t in $(seq 1 30); do
-            sleep 10
-            if grep -q -a -E 'login:|greetd' it/boot.log; then ok=1; break; fi
-          done
-          sleep 60; python3 qmp.py installed-desktop
+          # up only when the screen shows the Zurbax desktop (a graphical screen with
+          # lots of colours); a text login means the desktop didn't start
+          sleep 150; python3 qmp.py installed-desktop
           colours=$(python3 -c "from PIL import Image; print(len(Image.open('shots/installed-desktop.png').convert('RGB').getcolors(1 << 24) or []))")
           echo "colours on screen: $colours"
-          [ "$colours" -gt 300 ] && ok=1
-          tail -c 20000 it/boot.log > shots/boot-log-tail.txt
-          grep -a -E 'FAILED|greetd|zurbax' it/boot.log | tail -30 || true
-          [ $ok = 1 ] || { echo "the installed system did not come up"; exit 1; }
+          tail -c 60000 it/boot.log > shots/boot-log-tail.txt
+          echo "== desktop session messages"
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -i -E 'zurbax-session|greetd|sway|zurbax-autologin|pam_' | tail -60 || true
+          [ "$colours" -gt 500 ] || { echo "the installed system did not start the Zurbax desktop"; exit 1; }
           echo "install and first boot OK"
       - uses: actions/upload-artifact@v4
         if: always() && contains(github.event.head_commit.message, '[iso]')
