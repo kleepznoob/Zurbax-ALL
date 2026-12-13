@@ -103,6 +103,7 @@ jobs:
           contents = """
           graphical
           network --hostname=zurbax
+          xconfig --startxonboot
           %post --log=/root/zurbax-post.log
           key=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null | head -1)
           if [ -n "$key" ] && command -v mokutil >/dev/null; then

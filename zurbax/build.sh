@@ -105,6 +105,18 @@ install -D -m 0755 $Z/edition/files/zurbax-autologin /usr/libexec/zurbax/zurbax-
 install -D -m 0644 $Z/edition/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
 systemctl enable zurbax-autologin.service greetd.service NetworkManager.service bluetooth.service
 systemctl set-default graphical.target
+# The installer can set the default boot target to text (multi-user) in /etc,
+# e.g. for a text-mode install. Zurbax starts its login from /usr as well, so
+# it comes up either way, and greetd takes screen 1 from the text console.
+mkdir -p /usr/lib/systemd/system/multi-user.target.wants /usr/lib/systemd/system/greetd.service.d
+ln -sf ../greetd.service /usr/lib/systemd/system/multi-user.target.wants/greetd.service
+ln -sf ../zurbax-autologin.service /usr/lib/systemd/system/multi-user.target.wants/zurbax-autologin.service
+cat >/usr/lib/systemd/system/greetd.service.d/10-zurbax.conf <<'EOC'
+[Unit]
+After=systemd-user-sessions.service zurbax-autologin.service
+Conflicts=getty@tty1.service kmsconvt@tty1.service autovt@tty1.service
+After=getty@tty1.service kmsconvt@tty1.service autovt@tty1.service
+EOC
 echo "display manager: $(readlink -f /etc/systemd/system/display-manager.service 2>/dev/null || echo none)"
 
 say "tools that aren't part of Zurbax out of the app list"
