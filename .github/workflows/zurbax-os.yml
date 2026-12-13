@@ -202,9 +202,6 @@ jobs:
           for f in $(xorriso -indev "$iso" -find / -maxdepth 1 -name '*.ks' 2>/dev/null | tr -d "'"); do
             xorriso -osirrox on -indev "$iso" -extract "$f" "it/$(basename "$f")" >/dev/null 2>&1
           done
-          kern=$(xorriso -indev "$iso" -find / -name vmlinuz 2>/dev/null | tr -d "'" | head -1)
-          init=$(xorriso -indev "$iso" -find / -name initrd.img 2>/dev/null | tr -d "'" | head -1)
-          xorriso -osirrox on -indev "$iso" -extract "$kern" it/vmlinuz -extract "$init" it/initrd.img >/dev/null 2>&1
           for f in it/*.ks; do echo "=== $f"; cat "$f"; done
           # the ISO's own kickstart, made fully automatic for the test: whole disk,
           # a test user, power off when done; the Secure Boot key step is left out
@@ -240,22 +237,39 @@ jobs:
           PY
           python3 mkks.py
           echo "=== test kickstart"; cat it/ks.cfg
-          xorriso -as mkisofs -quiet -V ZKS -o it/ks.iso it/ks.cfg
+          # a copy of the ISO that boots exactly like a USB stick does (its own boot
+          # menu, UEFI), with the test kickstart on it and the first menu entry told
+          # to use it, in text mode, logging to the serial port
+          xorriso -osirrox on -indev "$iso" -extract /EFI/BOOT/grub.cfg it/grub.cfg >/dev/null 2>&1
+          sed -i -e 's/^set timeout=.*/set timeout=1/' -e 's/^set default=.*/set default="0"/' \
+            -e "/^[[:space:]]*linux/ s|\$| inst.ks=hd:LABEL=$label:/ks.cfg inst.text console=ttyS0,115200|" it/grub.cfg
+          grep -n -E 'timeout|default|linux' it/grub.cfg | head -8
+          xorriso -indev "$iso" -outdev it/test.iso -boot_image any replay \
+            -map it/ks.cfg /ks.cfg -map it/grub.cfg /EFI/BOOT/grub.cfg -commit >/dev/null 2>&1
+          ls -l it/test.iso
           qemu-img create -q -f qcow2 it/disk.qcow2 64G
           cp /usr/share/OVMF/OVMF_VARS_4M.fd it/vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd it/vars.fd
           code=$(ls /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd 2>/dev/null | head -1)
           fw="-drive if=pflash,format=raw,readonly=on,file=$code -drive if=pflash,format=raw,file=it/vars.fd"
-          echo "== installing (up to 45 min)"
-          set +e
-          timeout 2700 qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
-            -drive file=it/disk.qcow2,if=virtio -cdrom "$iso" -drive file=it/ks.iso,media=cdrom,if=ide,index=3 \
-            -kernel it/vmlinuz -initrd it/initrd.img \
-            -append "inst.stage2=hd:LABEL=$label inst.ks=hd:LABEL=ZKS:/ks.cfg inst.text console=ttyS0,115200" \
-            -nic user,model=virtio-net-pci -display none -serial file:it/install.log
-          rc=$?; set -e
+          echo "== installing (up to 45 min; stops early if the installer reports an error)"
+          qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
+            -drive file=it/disk.qcow2,if=virtio -drive file=it/test.iso,media=cdrom,if=none,id=cd \
+            -device virtio-scsi-pci -device scsi-cd,drive=cd,bootindex=0 \
+            -nic user,model=virtio-net-pci -display none -serial file:it/install.log \
+            -pidfile it/qemu.pid -daemonize
+          rc=1
+          for t in $(seq 1 180); do
+            sleep 15
+            if ! kill -0 "$(cat it/qemu.pid)" 2>/dev/null; then rc=0; break; fi   # powered off: done
+            if grep -q -a -i -E 'installer errors encountered|traceback|an unknown error has occurred|installation failed|kickstart insufficient' it/install.log; then
+              echo "the installer reported an error"; sleep 20; break
+            fi
+          done
+          kill "$(cat it/qemu.pid)" 2>/dev/null || true
           tail -c 20000 it/install.log > shots/install-log-tail.txt
           tail -60 it/install.log
-          [ $rc -eq 0 ] || { echo "the install did not finish (qemu: $rc)"; exit 1; }
+          [ $rc -eq 0 ] || { echo "the install did not finish"; exit 1; }
+          grep -q -a 'Install finished' it/install.log || { echo "the install did not reach its last step"; exit 1; }
           if grep -q -a -i -E 'traceback|an unknown error has occurred|installation failed' it/install.log; then echo "the installer reported an error"; exit 1; fi
           echo "== booting the installed system"
           qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 $fw -drive file=it/disk.qcow2,if=virtio \
