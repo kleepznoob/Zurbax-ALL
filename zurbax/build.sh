@@ -21,7 +21,7 @@ dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
 	bluez bluez-obexd linux-firmware alsa-ucm alsa-sof-firmware \
 	pipewire wireplumber pipewire-pulseaudio pipewire-alsa pipewire-jack-audio-connection-kit \
 	mesa-dri-drivers mesa-vulkan-drivers vulkan-loader mesa-va-drivers \
-	flatpak xdg-user-dirs polkit udisks2 upower power-profiles-daemon \
+	flatpak xdg-user-dirs polkit udisks2 upower power-profiles-daemon dbus-tools \
 	gamemode exfatprogs ntfs-3g unzip zip mokutil \
 	google-noto-sans-fonts google-noto-emoji-fonts
 # the ones Zurbax can't run without (a package name that changed is skipped above)
