@@ -1,0 +1,23 @@
+# Zurbax theme "@name@" for swaylock (written by zurbax-theme)
+color=@bg-@
+image=@wallpaper@
+scaling=fill
+indicator-radius=90
+indicator-thickness=8
+inside-color=@bg-@ee
+ring-color=@border-@
+key-hl-color=@accent-@
+bs-hl-color=@c1-@
+line-color=00000000
+separator-color=00000000
+text-color=@fg-@
+inside-ver-color=@bg-@ee
+ring-ver-color=@accent-@
+text-ver-color=@fg-@
+inside-wrong-color=@bg-@ee
+ring-wrong-color=@c1-@
+text-wrong-color=@c1-@
+inside-clear-color=@bg-@ee
+ring-clear-color=@dim-@
+font=JetBrains Mono
+show-failed-attempts

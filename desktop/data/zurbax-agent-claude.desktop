@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Claude Code
+Comment=Anthropic's coding agent, in a terminal
+Exec=zurbax-agent claude
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;coding;anthropic;claude;

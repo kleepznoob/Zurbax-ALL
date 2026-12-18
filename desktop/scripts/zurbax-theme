@@ -1,0 +1,69 @@
+#!/bin/sh
+# zurbax-theme: Zurbax colour themes for the bar, launcher, sway, terminal,
+# notifications and lock screen.
+#   zurbax-theme list             themes
+#   zurbax-theme current          the theme in use
+#   zurbax-theme set <name>       switch (applies live)
+#   zurbax-theme apply            write the current theme's files again
+#   zurbax-theme --system <name>  write the default into /usr/share (image build)
+set -eu
+SYS=${ZURBAX_DATA:-/usr/share/zurbax}
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}
+STATE=$CFG/zurbax/theme
+
+render() { # <theme> <outdir>
+	colors=$SYS/themes/$1/colors
+	[ -f "$colors" ] || { echo "zurbax-theme: no theme \"$1\" (try: zurbax-theme list)" >&2; exit 1; }
+	mkdir -p "$2"
+	script=$(mktemp)
+	# @key@ -> value, @key-@ -> value without its leading #
+	sed -n 's/^\([a-z0-9_]*\)=\(.*\)$/\1 \2/p' "$colors" | while read -r k v; do
+		printf 's|@%s@|%s|g\ns|@%s-@|%s|g\n' "$k" "$v" "$k" "${v#\#}"
+	done >"$script"
+	printf 's|@wallpaper@|%s|g\n' "$SYS/themes/$1/wallpaper.png" >>"$script"
+	for t in "$SYS"/templates/*; do
+		sed -f "$script" "$t" >"$2/.$(basename "$t").new"
+		mv -f "$2/.$(basename "$t").new" "$2/$(basename "$t")"
+	done
+	rm -f "$script"
+	echo "$1" >"$2/name"
+}
+
+link_apps() { # point foot, mako and swaylock at the rendered files
+	out=$CFG/zurbax/current
+	mkdir -p "$CFG/foot" "$CFG/mako" "$CFG/swaylock"
+	if [ ! -f "$CFG/foot/foot.ini" ]; then
+		printf '%s\n' "# Zurbax: colours come from the theme (zurbax-theme)" \
+			"include=$out/foot.ini" "" "[main]" "font=JetBrains Mono:size=11" "pad=10x8" \
+			"" "[cursor]" "style=beam" "blink=yes" >"$CFG/foot/foot.ini"
+	fi
+	cp -f "$out/mako" "$CFG/mako/config"
+	cp -f "$out/swaylock" "$CFG/swaylock/config"
+}
+
+reload() {
+	[ -n "${SWAYSOCK:-}" ] && swaymsg reload >/dev/null 2>&1 || true
+	command -v makoctl >/dev/null && makoctl reload >/dev/null 2>&1 || true
+}
+
+case "${1:-}" in
+	list) for d in "$SYS"/themes/*/; do basename "$d"; done ;;
+	current) cat "$STATE" 2>/dev/null || echo zurbax ;;
+	set)
+		[ -n "${2:-}" ] || { echo "usage: zurbax-theme set <name>" >&2; exit 2; }
+		render "$2" "$CFG/zurbax/current"
+		echo "$2" >"$STATE"
+		link_apps
+		reload
+		command -v notify-send >/dev/null && notify-send -a Zurbax "Theme: $(sed -n 's/^name=//p' "$SYS/themes/$2/colors")" 2>/dev/null || true
+		;;
+	apply)
+		t=$(cat "$STATE" 2>/dev/null || echo zurbax)
+		mkdir -p "$CFG/zurbax"
+		render "$t" "$CFG/zurbax/current"
+		echo "$t" >"$STATE"
+		link_apps
+		;;
+	--system) render "${2:-zurbax}" "$SYS/current" ;;
+	*) sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

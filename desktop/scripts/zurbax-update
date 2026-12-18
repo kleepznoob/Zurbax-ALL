@@ -1,0 +1,8 @@
+#!/bin/sh
+# zurbax-update: update apps (Flatpak) and AI agents.
+echo "== Apps"
+flatpak update --user -y
+flatpak update --system -y 2>/dev/null || true
+echo; echo "== AI agents"
+zurbax-agent update
+echo; echo "Done."

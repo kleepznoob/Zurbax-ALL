@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Codex
+Comment=OpenAI's coding agent, in a terminal
+Exec=zurbax-agent codex
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;coding;openai;

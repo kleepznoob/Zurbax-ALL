@@ -1,0 +1,86 @@
+#!/bin/sh
+# zurbax-agent: AI coding agents on Zurbax OS, installed for your user.
+#   zurbax-agent [name] [prompt…]   start an agent (the default one if no name), in a terminal
+#   zurbax-agent install <name>     install it
+#   zurbax-agent update             update the installed ones
+#   zurbax-agent choose             pick the default (Super+A)
+#   zurbax-agent list               which are installed
+# Agents: claude (Claude Code), codex (Codex CLI), gemini (Gemini CLI),
+#         opencode, ollama (local models).
+set -u
+CFG=${XDG_CONFIG_HOME:-$HOME/.config}/zurbax
+LOCAL=$HOME/.local
+export PATH="$LOCAL/bin:$PATH"
+AGENTS="claude codex gemini opencode ollama"
+
+bin_of() { case "$1" in claude) echo claude ;; codex) echo codex ;; gemini) echo gemini ;; opencode) echo opencode ;; ollama) echo ollama ;; *) return 1 ;; esac; }
+title_of() { case "$1" in claude) echo "Claude Code" ;; codex) echo "Codex" ;; gemini) echo "Gemini CLI" ;; opencode) echo "opencode" ;; ollama) echo "Ollama" ;; esac; }
+installed() { command -v "$(bin_of "$1")" >/dev/null 2>&1; }
+default_agent() { cat "$CFG/agent" 2>/dev/null || echo claude; }
+
+npm_install() { mkdir -p "$LOCAL"; npm install -g --prefix "$LOCAL" "$@"; }
+
+install_agent() {
+	echo "Installing $(title_of "$1")…"
+	case "$1" in
+		claude) curl -fsSL https://claude.ai/install.sh | bash ;;
+		codex) npm_install @openai/codex ;;
+		gemini) npm_install @google/gemini-cli ;;
+		opencode) npm_install opencode-ai ;;
+		ollama)
+			mkdir -p "$LOCAL"
+			{ curl -fL https://ollama.com/download/ollama-linux-amd64.tgz | tar -xzf - -C "$LOCAL"; } ||
+				{ curl -fL https://ollama.com/download/ollama-linux-amd64.tar.zst | zstd -d | tar -xf - -C "$LOCAL"; } || return 1
+			mkdir -p "$HOME/.config/systemd/user"
+			printf '%s\n' "[Unit]" "Description=Ollama (local AI models)" "" "[Service]" \
+				"ExecStart=$LOCAL/bin/ollama serve" "Restart=on-failure" "" "[Install]" "WantedBy=default.target" \
+				>"$HOME/.config/systemd/user/ollama.service"
+			systemctl --user daemon-reload && systemctl --user enable --now ollama.service
+			;;
+		*) echo "zurbax-agent: unknown agent \"$1\" (agents: $AGENTS)" >&2; return 2 ;;
+	esac
+}
+
+run_agent() { # <name> [prompt]: in this terminal
+	name=$1; shift
+	if ! installed "$name"; then
+		install_agent "$name" || { echo; echo "Couldn't install $(title_of "$name")."; read -r _; exit 1; }
+		hash -r 2>/dev/null || true
+	fi
+	cd "${ZURBAX_AGENT_DIR:-$HOME}" 2>/dev/null || cd
+	case "$name" in
+		ollama)
+			echo "Ollama runs models on this computer. Examples:"
+			echo "  ollama run llama3.2      ollama run qwen2.5-coder      ollama list"
+			echo
+			[ $# -gt 0 ] && exec ollama run llama3.2 "$*"
+			exec "${SHELL:-bash}" -l ;;
+		gemini) [ $# -gt 0 ] && exec gemini -i "$*"; exec gemini ;;
+		*) [ $# -gt 0 ] && exec "$(bin_of "$name")" "$*"; exec "$(bin_of "$name")" ;;
+	esac
+}
+
+case "${1:-}" in
+	install) shift; for a in "$@"; do install_agent "$a" || exit $?; done ;;
+	update)
+		for a in $AGENTS; do installed "$a" || continue
+			case "$a" in claude) claude update ;; ollama) install_agent ollama ;; *) install_agent "$a" ;; esac
+		done ;;
+	list) for a in $AGENTS; do printf '%-9s %s\n' "$a" "$(installed "$a" && echo installed || echo -)"; done ;;
+	choose)
+		if [ -t 0 ]; then
+			echo "Default agent for Super+A:"; i=1; for a in $AGENTS; do echo "  $i) $(title_of "$a")"; i=$((i+1)); done
+			printf "Choose 1-5: "; read -r n
+			a=$(echo $AGENTS | cut -d' ' -f"${n:-1}"); mkdir -p "$CFG"; echo "$a" >"$CFG/agent"; echo "Super+A now opens $(title_of "$a")."
+			sleep 1
+		else
+			exec foot --title "Default agent" "$0" choose
+		fi ;;
+	--here) shift; name=${1:-}; [ -n "$name" ] || name=$(default_agent); [ $# -gt 0 ] && shift; run_agent "$name" "$@" ;;
+	-h|--help) sed -n '2,10s/^# \{0,1\}//p' "$0" ;;
+	*)
+		name=${1:-}; [ -n "$name" ] || name=$(default_agent); [ $# -gt 0 ] && shift
+		bin_of "$name" >/dev/null || { echo "zurbax-agent: unknown agent \"$name\" (agents: $AGENTS)" >&2; exit 2; }
+		if [ -t 0 ] && [ -t 1 ]; then run_agent "$name" "$@"; fi
+		exec foot --title "$(title_of "$name")" "$0" --here "$name" "$@" ;;
+esac

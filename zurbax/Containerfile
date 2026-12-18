@@ -2,7 +2,8 @@
 # The base is Universal Blue's minimal Fedora image (base-main: Fedora's own
 # signed kernel, no desktop). With NVIDIA=1 the signed NVIDIA driver from
 # Universal Blue's akmods (built for that same kernel, signed with their
-# Secure Boot key) is added. Zurbax brings the desktop, login, tools and apps.
+# Secure Boot key) is added. Zurbax brings the desktop (sway plus its own C
+# bar, launcher and setup; desktop/), developer tools, AI agents and login.
 # Build from the repository root:
 #   podman build -f zurbax/Containerfile --build-arg NVIDIA=1 -t zurbax .
 ARG BASE_IMAGE=ghcr.io/ublue-os/base-main:latest
@@ -23,15 +24,24 @@ RUN cd /src && curl -fsSL -o sway.tar.gz https://github.com/swaywm/sway/releases
 		-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=enabled \
 	&& ninja -C build sway/sway
 
-# 2. the signed NVIDIA driver packages (only their RPMs are used)
+# 2. the Zurbax desktop: bar, launcher and setup, in C (GTK 4 + layer-shell)
+FROM quay.io/fedora/fedora:${FEDORA} AS desktop
+RUN dnf5 -y install --setopt=install_weak_deps=False \
+	gcc meson ninja-build pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel json-glib-devel
+COPY desktop /src/desktop
+RUN cd /src/desktop && meson setup build --prefix=/usr -Dlayer_shell=enabled \
+	&& ninja -C build && DESTDIR=/out meson install -C build
+
+# 3. the signed NVIDIA driver packages (only their RPMs are used)
 FROM ${AKMODS_NVIDIA} AS akmods
 
-# 3. base + drivers + Zurbax
+# 4. base + drivers + Zurbax
 FROM ${BASE_IMAGE}
 ARG NVIDIA=0
 COPY --from=akmods /rpms /tmp/akmods-rpms
 COPY --from=sway /src/sway-1.12/build/sway/sway /tmp/zurbax/sway
-COPY os /tmp/zurbax/os
+COPY --from=desktop /out /tmp/zurbax/desktop-out
+COPY desktop /tmp/zurbax/edition-desktop
 COPY distro/package /tmp/zurbax/distro/package
 COPY distro/board/zurbax/rootfs-overlay/etc /tmp/zurbax/distro/board/zurbax/rootfs-overlay/etc
 COPY zurbax /tmp/zurbax/edition

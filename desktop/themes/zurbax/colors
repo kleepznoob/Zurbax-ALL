@@ -1,0 +1,26 @@
+# Zurbax: black and white, one red accent
+name=Zurbax
+bg=#0a0a0a
+bg2=#141414
+bg3=#1e1e1e
+fg=#ececec
+dim=#8a8a8a
+accent=#e5302a
+accent_fg=#ffffff
+border=#262626
+c0=#1a1a1a
+c1=#e5302a
+c2=#5fd38d
+c3=#e6c84f
+c4=#6ea8fe
+c5=#c58af9
+c6=#5fd3d3
+c7=#d0d0d0
+c8=#4a4a4a
+c9=#ff5a52
+c10=#7ee2a8
+c11=#f2d878
+c12=#93bfff
+c13=#d6a8ff
+c14=#86e5e5
+c15=#ffffff

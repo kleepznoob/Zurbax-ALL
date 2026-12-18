@@ -22,10 +22,31 @@ dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
 	pipewire wireplumber pipewire-pulseaudio pipewire-alsa pipewire-jack-audio-connection-kit \
 	mesa-dri-drivers mesa-vulkan-drivers vulkan-loader mesa-va-drivers \
 	flatpak xdg-user-dirs polkit udisks2 upower power-profiles-daemon dbus-tools \
-	gamemode exfatprogs ntfs-3g unzip zip mokutil \
-	google-noto-sans-fonts google-noto-emoji-fonts
+	gamemode exfatprogs ntfs-3g unzip zip zstd mokutil \
+	google-noto-sans-fonts google-noto-emoji-fonts jetbrains-mono-fonts-all adwaita-icon-theme
 # the ones Zurbax can't run without (a package name that changed is skipped above)
 rpm -q sway firefox greetd NetworkManager pipewire wireplumber flatpak python3 mesa-dri-drivers
+
+say "desktop: Zurbax bar, launcher and setup need these"
+dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
+	gtk4 gtk4-layer-shell json-glib mako swaylock swayidle swaybg slurp wl-clipboard libnotify \
+	nautilus pavucontrol NetworkManager-tui wdisplays playerctl polkit-gnome xdg-utils util-linux
+rpm -q gtk4 gtk4-layer-shell json-glib mako swaylock swayidle swaybg
+
+say "developer tools"
+dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
+	git git-lfs gh neovim tmux zsh ripgrep fd-find fzf bat eza zoxide btop htop jq direnv just \
+	gcc gcc-c++ clang clang-tools-extra gdb make cmake meson ninja-build pkgconf-pkg-config autoconf automake libtool \
+	python3-pip python3-devel pipx nodejs npm golang rust cargo rustfmt clippy \
+	podman podman-compose podman-docker distrobox toolbox
+rpm -q git gh neovim gcc clang nodejs golang cargo podman distrobox
+# VS Code, from Microsoft's own repository (signed packages)
+rpm --import https://packages.microsoft.com/keys/microsoft.asc
+printf '%s\n' "[code]" "name=Visual Studio Code" "baseurl=https://packages.microsoft.com/yumrepos/vscode" \
+	"enabled=1" "gpgcheck=1" "gpgkey=https://packages.microsoft.com/keys/microsoft.asc" >/etc/yum.repos.d/vscode.repo
+dnf5 -y install code
+rpm -q code
+sed -i 's/^enabled=1/enabled=0/' /etc/yum.repos.d/vscode.repo   # new versions come with new Zurbax images
 # our sway: 1.12 with the Zurbax title bar buttons (built in the first stage)
 install -m 0755 $Z/sway /usr/bin/sway
 sway --version
@@ -59,19 +80,21 @@ say "boot image (initramfs) with the drivers"
 kver=$(ls /usr/lib/modules | head -1)
 dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
 
-say "Zurbax shell and services"
-rm -rf /usr/share/zurbax/shell
-mkdir -p /usr/share/zurbax/shell
-cp -a $Z/os/. /usr/share/zurbax/shell/
-install -D -m 0755 $D/zurbax-shell/hostd/zurbax-hostd /usr/bin/zurbax-hostd
-for f in zurbax-session zurbax-shell-run zurbax-shellctl; do
-	install -D -m 0755 $D/zurbax-shell/files/$f /usr/bin/$f
-done
-install -D -m 0644 $D/zurbax-shell/files/sway.conf /etc/zurbax/sway.conf
+say "Zurbax desktop (native: bar, launcher, setup; themes)"
+install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-launcher $Z/desktop-out/usr/bin/zurbax-setup /usr/bin/
+for f in $Z/edition-desktop/scripts/zurbax-*; do install -m 0755 "$f" /usr/bin/; done
+install -D -m 0644 $Z/edition-desktop/scripts/zurbax-dev.sh /etc/profile.d/zurbax-dev.sh
+mkdir -p /usr/share/zurbax
+rm -rf /usr/share/zurbax/themes /usr/share/zurbax/templates
+cp -a $Z/edition-desktop/themes $Z/edition-desktop/templates /usr/share/zurbax/
+zurbax-theme --system zurbax
+ls /usr/share/zurbax/current
+install -D -m 0644 $Z/edition-desktop/sway/config /etc/zurbax/sway.conf
 mkdir -p /etc/zurbax/sway.d
-install -D -m 0644 $D/zurbax-shell/files/user.js /usr/share/zurbax/firefox-shell/user.js
-install -D -m 0644 $D/zurbax-shell/files/userChrome.css /usr/share/zurbax/firefox-shell/userChrome.css
-install -D -m 0644 $D/firefox-bin/policies.json /etc/firefox/policies/policies.json
+install -D -m 0755 $D/zurbax-shell/files/zurbax-session /usr/bin/zurbax-session
+for f in $Z/edition-desktop/data/*.desktop; do install -D -m 0644 "$f" /usr/share/applications/; done
+zurbax-bar --help >/dev/null 2>&1 || true
+ldd /usr/bin/zurbax-bar | grep -E 'layer-shell|not found'
 
 say "Zurbax tools"
 for f in zurbax zfetch zbridge zurbax-anticheat-check; do
@@ -128,7 +151,7 @@ for f in /usr/share/applications/*.desktop; do
 	esac
 done
 
-# Apps are not in the image or on the ISO: the first-boot setup (os/js/setup.js)
+# Apps are not in the image or on the ISO: the first-boot setup (desktop/setup)
 # offers a list to pick from and installs them from Flathub.
 
 say "the base's own tools out of the way"

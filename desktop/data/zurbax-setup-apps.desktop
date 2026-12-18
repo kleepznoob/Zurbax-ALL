@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Install apps
+Comment=Pick apps, developer tools and AI agents to install
+Exec=zurbax-setup --apps
+Icon=system-software-install
+Terminal=false
+Categories=System;

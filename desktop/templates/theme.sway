@@ -1,0 +1,8 @@
+# Zurbax theme "@name@" for sway (written by zurbax-theme)
+#                       border      background  text  indicator   child_border
+client.focused          @accent@    @accent@    @accent_fg@ @accent@    @accent@
+client.focused_inactive @border@    @bg2@       @dim@ @border@    @border@
+client.unfocused        @border@    @bg@        @dim@ @border@    @border@
+client.urgent           @c1@        @c1@        @fg@  @c1@        @c1@
+client.background       @bg@
+output * bg @wallpaper@ fill @bg@

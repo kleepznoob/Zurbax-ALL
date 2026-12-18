@@ -18,6 +18,11 @@ export XDG_DATA_DIRS="$HOME/.local/share/flatpak/exports/share:/var/lib/flatpak/
 export LANG="${LANG:-en_US.UTF-8}"
 [ -d "$XDG_RUNTIME_DIR" ] || { echo "zurbax-session: $XDG_RUNTIME_DIR missing" >&2; exit 1; }
 cd "$HOME" || exit 1
+case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
+# the native Zurbax desktop: write this user's theme files on the first login
+if command -v zurbax-theme >/dev/null && [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/current/gtk.css" ]; then
+	zurbax-theme apply || true
+fi
 mkdir -p "$HOME/.cache/zurbax"
 # Software rendering fallback for machines without a working GPU driver
 # (sway refuses to start otherwise).

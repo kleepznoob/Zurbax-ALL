@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Ollama
+Comment=Run AI models on this computer
+Exec=zurbax-agent ollama
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;coding;local;model;

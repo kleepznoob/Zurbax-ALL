@@ -1,0 +1,21 @@
+#!/bin/sh
+# zurbax-install-queue: installs what zurbax-setup queued in
+# ~/.cache/zurbax/install-queue ("flatpak <app id>" or "agent <name>"), one at a
+# time, with a notification for each.
+set -u
+Q=${XDG_CACHE_HOME:-$HOME/.cache}/zurbax/install-queue
+LOG=${XDG_CACHE_HOME:-$HOME/.cache}/zurbax/install.log
+export PATH="$HOME/.local/bin:$PATH"
+note() { notify-send -a "Zurbax" "$@" 2>/dev/null || true; }
+exec 9>"$Q.lock"; flock -n 9 || exit 0   # one queue runner at a time
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo >>"$LOG" 2>&1
+while [ -s "$Q" ]; do
+	line=$(head -n1 "$Q"); sed -i '1d' "$Q"
+	kind=${line%% *}; what=${line#* }
+	case "$kind" in
+		flatpak) note "Installing" "$what"
+			if flatpak install --user -y --noninteractive flathub "$what" >>"$LOG" 2>&1; then note "Installed" "$what"; else note -u critical "Couldn't install" "$what (see $LOG)"; fi ;;
+		agent) note "Installing AI agent" "$what"
+			if zurbax-agent install "$what" >>"$LOG" 2>&1; then note "Installed" "$what: Super+A or the launcher"; else note -u critical "Couldn't install" "$what (see $LOG)"; fi ;;
+	esac
+done

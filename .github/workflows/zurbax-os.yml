@@ -12,7 +12,7 @@ on:
     branches: ['claude/**', 'zurbax-build-*']
     paths:
       - 'zurbax/**'
-      - 'os/**'
+      - 'desktop/**'
       - 'distro/package/zurbax-shell/**'
       - 'distro/package/zurbax-tools/**'
       - 'distro/package/zurbax-sway/**'
@@ -76,7 +76,9 @@ jobs:
       - name: Check the image
         run: |
           r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
-          r 'sway --version; foot --version | head -1; firefox --version; python3 -m py_compile /usr/bin/zurbax-hostd && echo hostd ok'
+          r 'sway --version; foot --version | head -1; firefox --version; code --version | head -1; gh --version | head -1; nvim --version | head -1'
+          r 'for b in zurbax-bar zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
+          r 'gcc --version | head -1; clang --version | head -1; node --version; go version; cargo --version; podman --version; distrobox --version'
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
           r 'systemctl is-enabled zurbax-autologin.service greetd.service NetworkManager.service; systemctl get-default'
           r 'rpm -q kernel-core greetd; ls /usr/lib/modules; ls /etc/pki/akmods/certs/ 2>/dev/null'
@@ -285,15 +287,16 @@ jobs:
           f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
           time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
           PY
-          # up only when the screen shows the Zurbax desktop (a graphical screen with
-          # lots of colours); a text login means the desktop didn't start
+          # up only when the Zurbax bar reported itself ready and the screen shows a
+          # graphical desktop (a text login means the desktop didn't start)
           sleep 150; python3 qmp.py installed-desktop
           colours=$(python3 -c "from PIL import Image; print(len(Image.open('shots/installed-desktop.png').convert('RGB').getcolors(1 << 24) or []))")
           echo "colours on screen: $colours"
           tail -c 60000 it/boot.log > shots/boot-log-tail.txt
           echo "== desktop session messages"
-          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -i -E 'zurbax-session|greetd|sway|zurbax-autologin|pam_' | tail -60 || true
-          [ "$colours" -gt 500 ] || { echo "the installed system did not start the Zurbax desktop"; exit 1; }
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -i -E 'zurbax-session|zurbax-bar|zurbax-setup|greetd|sway|zurbax-autologin|pam_' | tail -60 || true
+          grep -q -a 'zurbax-bar: ready' it/boot.log || { echo "the Zurbax bar did not start"; exit 1; }
+          [ "$colours" -gt 150 ] || { echo "the installed system did not start the Zurbax desktop"; exit 1; }
           echo "install and first boot OK"
       - uses: actions/upload-artifact@v4
         if: always() && contains(github.event.head_commit.message, '[iso]')

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Gemini CLI
+Comment=Google's coding agent, in a terminal
+Exec=zurbax-agent gemini
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+Keywords=ai;agent;llm;coding;google;
