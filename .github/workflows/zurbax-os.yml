@@ -343,6 +343,9 @@ jobs:
           retention-days: 5
       - name: Upload
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[archive]')
+        env:
+          IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
+          IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
         run: |
           set -e
           cd /big
@@ -354,7 +357,24 @@ jobs:
             esac
             sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
             sha=$(sha256sum "$dest" | cut -d' ' -f1)
-            # buzzheavier.com: anonymous upload, kept about 4 days
+            if [ -n "$IA_ACCESS_KEY" ] && [ -n "$IA_SECRET_KEY" ]; then
+              # the Internet Archive (archive.org): kept for good, one item per build
+              item="zurbax-os-${{ matrix.name }}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
+              curl -sS --fail-with-body --retry 3 --location \
+                -H "authorization: LOW $IA_ACCESS_KEY:$IA_SECRET_KEY" \
+                -H "x-amz-auto-make-bucket:1" -H "x-archive-meta-mediatype:software" \
+                -H "x-archive-meta-collection:open_source_software" \
+                -H "x-archive-meta-title:Zurbax OS (${{ matrix.name }}) $(date -u +%Y-%m-%d)" \
+                -H "x-archive-meta-description:Zurbax OS installer image, build ${GITHUB_SHA::7}. sha256 $sha" \
+                -H "x-archive-size-hint:$(stat -c %s "$dest")" \
+                --upload-file "$dest" "https://s3.us.archive.org/$item/$dest" >/dev/null
+              url="https://archive.org/download/$item/$dest"
+              echo "$dest $url sha256=$sha (archive.org may take a few minutes to publish it)"
+              echo "- \`$dest\`: $url (sha256 \`$sha\`; item page https://archive.org/details/$item)" >> "$GITHUB_STEP_SUMMARY"
+              rm -f "$dest"; continue
+            fi
+            # no archive.org keys (secrets IA_ACCESS_KEY, IA_SECRET_KEY): buzzheavier.com,
+            # anonymous upload, kept about 4 days
             r=$(curl -sS --fail-with-body --retry 3 -T "$dest" "https://w.buzzheavier.com/$dest")
             id=$(printf '%s' "$r" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"]["id"])')
             rsha=$(printf '%s' "$r" | python3 -c 'import sys,json; print(json.load(sys.stdin)["data"].get("sha256",""))')
