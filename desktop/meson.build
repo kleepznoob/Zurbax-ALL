@@ -21,3 +21,14 @@ foreach prog : ['bar', 'launcher', 'setup']
     c_args: args, dependencies: deps, link_with: common,
     include_directories: include_directories('common'), install: true)
 endforeach
+
+# The installer runs on the install USB, in Fedora's installer environment,
+# which carries GTK 3 (not 4). It is a separate, self-contained program.
+gtk3 = dependency('gtk+-3.0', required: get_option('installer'))
+libcrypt = dependency('libcrypt', required: get_option('installer'))
+if gtk3.found() and libcrypt.found()
+  executable('zurbax-installer', 'installer/main.c',
+    c_args: ['-Wno-unused-parameter', '-Wno-deprecated-declarations', '-Wno-missing-field-initializers'],
+    dependencies: [gtk3, libcrypt, dependency('gio-2.0')], link_args: ['-lm'],
+    install: true, install_dir: get_option('libexecdir') / 'zurbax')
+endif

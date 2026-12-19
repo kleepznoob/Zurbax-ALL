@@ -82,6 +82,9 @@ dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add ostree -f "/u
 
 say "Zurbax desktop (native: bar, launcher, setup; themes)"
 install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-launcher $Z/desktop-out/usr/bin/zurbax-setup /usr/bin/
+# the installer is kept in the image only so the ISO build can copy it onto the
+# install USB (it runs there, in Fedora's installer environment)
+install -D -m 0755 $Z/desktop-out/usr/libexec/zurbax/zurbax-installer /usr/libexec/zurbax/zurbax-installer
 for f in $Z/edition-desktop/scripts/zurbax-*; do install -m 0755 "$f" /usr/bin/; done
 install -D -m 0644 $Z/edition-desktop/scripts/zurbax-dev.sh /etc/profile.d/zurbax-dev.sh
 mkdir -p /usr/share/zurbax

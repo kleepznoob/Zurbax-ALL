@@ -24,12 +24,14 @@ RUN cd /src && curl -fsSL -o sway.tar.gz https://github.com/swaywm/sway/releases
 		-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=enabled \
 	&& ninja -C build sway/sway
 
-# 2. the Zurbax desktop: bar, launcher and setup, in C (GTK 4 + layer-shell)
+# 2. the Zurbax desktop: bar, launcher and setup, in C (GTK 4 + layer-shell),
+#    and the installer for the install USB (GTK 3, like Fedora's installer)
 FROM quay.io/fedora/fedora:${FEDORA} AS desktop
 RUN dnf5 -y install --setopt=install_weak_deps=False \
-	gcc meson ninja-build pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel json-glib-devel
+	gcc meson ninja-build pkgconf-pkg-config gtk4-devel gtk4-layer-shell-devel json-glib-devel \
+	gtk3-devel libxcrypt-devel
 COPY desktop /src/desktop
-RUN cd /src/desktop && meson setup build --prefix=/usr -Dlayer_shell=enabled \
+RUN cd /src/desktop && meson setup build --prefix=/usr -Dlayer_shell=enabled -Dinstaller=enabled \
 	&& ninja -C build && DESTDIR=/out meson install -C build
 
 # 3. the signed NVIDIA driver packages (only their RPMs are used)

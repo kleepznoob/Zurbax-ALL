@@ -1,0 +1,10 @@
+#!/usr/bin/bash
+# /usr/bin/anaconda on the Zurbax install USB. Fedora's installer service
+# runs "anaconda" with no arguments: that shows the Zurbax installer instead
+# (zurbax.classic on the boot line keeps Fedora's standard installer). The
+# Zurbax installer runs "anaconda --cmdline --kickstart ..." as its install
+# engine: any call with arguments goes straight to the real program.
+if [ $# -eq 0 ] && [ -z "${ZURBAX_ENGINE:-}" ] && ! grep -qw zurbax.classic /proc/cmdline; then
+	exec /usr/libexec/zurbax/zurbax-installer-session
+fi
+exec /usr/bin/anaconda.real "$@"

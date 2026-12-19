@@ -1,1 +1,2 @@
 option('layer_shell', type: 'feature', value: 'auto', description: 'Bar and launcher as layer-shell surfaces (needed on a real desktop)')
+option('installer', type: 'feature', value: 'auto', description: 'The GTK 3 installer that runs on the install USB')

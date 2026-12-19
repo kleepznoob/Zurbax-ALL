@@ -13,22 +13,23 @@
 
 /* ---------------------------------------------------------------- bar */
 window.zx-bar { background: @zx_bg; color: @zx_fg; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 12px; }
-.zx-bar-row { min-height: 28px; padding: 0 4px; border-bottom: 1px solid @zx_border; }
-.zx-bar button { background: none; border: none; box-shadow: none; color: @zx_fg; padding: 0 8px; margin: 3px 0; min-height: 0; min-width: 0; border-radius: 4px; }
-.zx-bar button:hover { background: @zx_bg3; }
-.zx-bar .logo { font-weight: 900; font-size: 14px; color: @zx_accent_fg; background: @zx_accent; padding: 0 9px; margin: 3px 6px 3px 2px; }
-.zx-bar .logo:hover { background: @zx_accent; opacity: .85; }
-.zx-bar .ws { color: @zx_dim; min-width: 14px; font-weight: 600; }
-.zx-bar .ws.visible { color: @zx_fg; }
-.zx-bar .ws.focused { color: @zx_accent_fg; background: @zx_accent; }
-.zx-bar .ws.urgent { color: @zx_accent; box-shadow: inset 0 -2px @zx_accent; }
-.zx-bar .title { color: @zx_dim; margin-left: 10px; }
-.zx-bar .clock { font-weight: 600; }
-.zx-bar .module { color: @zx_fg; }
-.zx-bar .module image { color: @zx_dim; -gtk-icon-size: 14px; }
-.zx-bar .cpu label, .zx-bar .mem label { color: @zx_dim; }
-.zx-bar .ai { color: @zx_accent; font-weight: 800; }
+.zx-bar-row { min-height: 26px; padding: 0 8px; }
+.zx-bar button { background: none; border: none; box-shadow: none; outline: none; color: @zx_fg; padding: 0 7px; margin: 0; min-height: 0; min-width: 0; border-radius: 0; }
+.zx-bar button:hover { background: none; color: @zx_accent; }
+.zx-bar button:hover image { color: @zx_accent; }
+.zx-bar .logo { font-weight: 900; font-size: 13px; color: @zx_accent; padding: 0 12px 0 4px; }
+.zx-bar .ws { color: @zx_fg; padding: 0 6px; font-weight: 500; }
+.zx-bar .ws.empty { color: alpha(@zx_dim, .55); }
+.zx-bar .ws.occupied { color: @zx_fg; }
+.zx-bar .ws.visible { color: @zx_fg; font-weight: 700; }
+.zx-bar .ws.focused { color: @zx_accent; font-weight: 800; }
+.zx-bar .ws.urgent { color: @c1@; }
+.zx-bar .clock { color: @zx_fg; font-weight: 500; }
+.zx-bar .module image { color: @zx_fg; -gtk-icon-size: 13px; }
+.zx-bar .module { padding: 0 8px; }
+.zx-bar .ai { color: @zx_accent; font-weight: 800; font-size: 11px; letter-spacing: 1px; }
 .zx-bar .power image { color: @zx_dim; }
+tooltip { background: @zx_bg2; color: @zx_fg; border: 1px solid @zx_border; border-radius: 6px; font-family: "JetBrains Mono", monospace; font-size: 11px; }
 
 /* ----------------------------------------------------------- launcher */
 window.zx-launcher { background: transparent; }

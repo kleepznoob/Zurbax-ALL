@@ -1,0 +1,56 @@
+#!/usr/bin/bash
+# zurbax-installer-session: on the install USB, shows the Zurbax installer in
+# place of Fedora's installer screens. /usr/bin/anaconda (a small wrapper)
+# starts it where Fedora's installer would start.
+#
+# The screen is started exactly the way Fedora's installer starts its own
+# (GNOME Kiosk in a new login session on VT 6, see pyanaconda/display.py).
+# If the screen or the Zurbax installer can't start, or the person picks it
+# on the error page, Fedora's standard installer runs instead, so an install
+# is always possible.
+exec 3>&1 4>&2
+exec > >(tee -a /tmp/zurbax-session.log | systemd-cat -t zurbax-installer) 2>&1
+log() { echo "zurbax-installer-session: $*"; }
+
+kiosk_pid=
+classic() {
+	log "starting the classic installer ($1)"
+	if [ -n "$kiosk_pid" ]; then kill "$kiosk_pid" 2>/dev/null; sleep 1; fi
+	exec 1>&3 2>&4 3>&- 4>&-
+	exec /usr/bin/anaconda.real
+}
+
+bin=/usr/libexec/zurbax/zurbax-installer
+[ -x "$bin" ] || classic "the Zurbax installer is missing"
+
+export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/0}
+mkdir -p "$XDG_RUNTIME_DIR" && chmod 0700 "$XDG_RUNTIME_DIR"
+export XDG_SESSION_TYPE=wayland
+export XDG_CONFIG_DIRS=/usr/share/anaconda${XDG_CONFIG_DIRS:+:$XDG_CONFIG_DIRS}
+sock=wl-zurbax-0
+kiosk=(gnome-kiosk --wayland --wayland-display "$sock")
+gnome-kiosk --help 2>&1 | grep -q -- --enable-vt-switch && kiosk+=(--enable-vt-switch)
+log "starting the screen: ${kiosk[*]}"
+XDG_DATA_DIRS=/usr/share/anaconda/window-manager:${XDG_DATA_DIRS:-/usr/share} \
+	/usr/libexec/anaconda/run-in-new-session --user root --service anaconda \
+	--session-type wayland --session-class user --vt 6 "${kiosk[@]}" &
+kiosk_pid=$!
+for _ in $(seq 1 600); do
+	[ -S "$XDG_RUNTIME_DIR/$sock" ] && break
+	kill -0 "$kiosk_pid" 2>/dev/null || break
+	sleep 0.2
+done
+[ -S "$XDG_RUNTIME_DIR/$sock" ] || classic "the screen did not start"
+
+log "starting the Zurbax installer"
+started=$(date +%s)
+WAYLAND_DISPLAY=$sock GDK_BACKEND=wayland LANG=en_US.UTF-8 "$bin"
+rc=$?
+log "the Zurbax installer ended with $rc"
+case $rc in
+	0) ;;                                    # finished (it restarts or powers off the computer)
+	3) classic "picked on the error page" ;;
+	*) [ $(( $(date +%s) - started )) -lt 20 ] && classic "the Zurbax installer stopped at start (code $rc)" ;;
+esac
+# leave the screen up; the computer restarts from the installer's last page
+wait "$kiosk_pid"

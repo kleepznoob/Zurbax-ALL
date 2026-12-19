@@ -70,14 +70,31 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build the image
         run: |
+          # Universal Blue publishes the base and the NVIDIA driver separately, and
+          # their :latest tags can be a kernel apart for a day or two. Pin the
+          # base, read its kernel, and take the driver built for that kernel.
+          base=ghcr.io/ublue-os/base-main:latest
+          sudo podman pull -q "$base" >/dev/null
+          digest=$(sudo podman image inspect "$base" --format '{{.Digest}}')
+          kver=$(sudo podman image inspect "$base" --format '{{ index .Labels "ostree.linux" }}')
+          [ -n "$kver" ] || kver=$(sudo podman run --rm --entrypoint /bin/sh "$base" -c 'ls /usr/lib/modules | sort -V | tail -1')
+          akmods=ghcr.io/ublue-os/akmods-nvidia-open:main-45-$kver
+          if ! sudo skopeo inspect --raw "docker://$akmods" >/dev/null 2>&1; then
+            echo "No NVIDIA driver build for kernel $kver yet; trying the newest one"
+            akmods=ghcr.io/ublue-os/akmods-nvidia-open:main-45
+          fi
+          echo "base: ghcr.io/ublue-os/base-main@$digest (kernel $kver)"
+          echo "nvidia: $akmods"
           sudo podman build --pull=newer -f zurbax/Containerfile \
+            --build-arg BASE_IMAGE="ghcr.io/ublue-os/base-main@$digest" \
+            --build-arg AKMODS_NVIDIA="$akmods" \
             --build-arg NVIDIA=${{ matrix.nvidia }} -t "$IMAGE" .
           sudo podman images
       - name: Check the image
         run: |
           r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
           r 'sway --version; foot --version | head -1; firefox --version; code --version | head -1; gh --version | head -1; nvim --version | head -1'
-          r 'for b in zurbax-bar zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
+          r 'for b in zurbax-bar zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; test -x /usr/libexec/zurbax/zurbax-installer || { echo "missing: zurbax-installer"; exit 1; }; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
           r 'gcc --version | head -1; clang --version | head -1; node --version; go version; cargo --version; podman --version; distrobox --version'
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
           r 'systemctl is-enabled zurbax-autologin.service greetd.service NetworkManager.service; systemctl get-default'
@@ -183,14 +200,17 @@ jobs:
           mkdir -p /big/output && ln -sfn /big/output output
           sudo skopeo copy --dest-compress-format=zstd "containers-storage:$IMAGE" "oci-archive:output/zurbax.ociarchive"
           ls -l output
-      - name: Installer look (macOS style)
+      - name: Zurbax installer onto the ISO
         if: contains(github.event.head_commit.message, '[iso]')
         run: |
           # apps aren't on the ISO: the first-boot setup offers them (from Flathub, online)
+          # the Zurbax installer goes onto the USB: copy it out of the image first
+          mkdir -p /big/zx && cid=$(sudo podman create "$IMAGE")
+          sudo podman cp "$cid:/usr/libexec/zurbax/zurbax-installer" /big/zx/zurbax-installer && sudo podman rm -f "$cid" >/dev/null
           sudo podman system reset -f >/dev/null 2>&1 || true
           sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum >/dev/null
           iso=$(sudo find /big/output -name '*.iso' | head -1)
-          RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
+          INSTALLER_BIN=/big/zx/zurbax-installer RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
           sudo rm -rf "$iso"
           df -h /big
       - name: Install test (automatic install onto a virtual disk, then boot it)
@@ -207,86 +227,76 @@ jobs:
             xorriso -osirrox on -indev "$iso" -extract "$f" "it/$(basename "$f")" >/dev/null 2>&1
           done
           for f in it/*.ks; do echo "=== $f"; cat "$f"; done
-          # the ISO's own kickstart, made fully automatic for the test: whole disk,
-          # a test user, power off when done; the Secure Boot key step is left out
-          # (it would wait at the firmware's key screen on the test boot)
-          cat > mkks.py <<'PY'
-          import glob, os, re, sys
-          ks = {os.path.basename(f): open(f).read() for f in glob.glob("it/*.ks")}
-          main = next((n for n, t in ks.items() if re.search(r"^ostreecontainer", t, re.M)), None)
-          if not main:
-              sys.exit("no ostreecontainer kickstart on the ISO")
-          def expand(text):   # inline %include of files that are on the ISO
-              return re.sub(r"^%include\s+(\S+)\s*$", lambda m: expand(ks.get(os.path.basename(m.group(1)), m.group(0))), text, flags=re.M)
-          text = expand(ks[main])
-          drop = re.compile(r"^(graphical|text|cmdline|reboot|poweroff|halt|zerombr|clearpart|autopart|part|rootpw|user|bootloader|lang|keyboard|timezone)(\s|$)")
-          out, sect = [], None
-          for line in text.splitlines():
-              if sect is not None:
-                  sect.append(line)
-                  if line.strip() == "%end":
-                      if "mokutil" not in "\n".join(sect):
-                          out += sect
-                      sect = None
-                  continue
-              if line.startswith("%"):
-                  sect = [line]; continue
-              if not drop.match(line):
-                  out.append(line)
-          head = ["text", "zerombr", "clearpart --all --initlabel --disklabel=gpt", "autopart --nohome",
-                  "lang en_US.UTF-8", "keyboard us", "timezone UTC", "rootpw --lock",
-                  "user --name=zurbax --password=zurbax --groups=wheel",
-                  'bootloader --append="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"', "poweroff"]
-          open("it/ks.cfg", "w").write("\n".join(head + out) + "\n")
-          PY
-          python3 mkks.py
-          echo "=== test kickstart"; cat it/ks.cfg
-          # a copy of the ISO that boots exactly like a USB stick does (its own boot
-          # menu, UEFI), with the test kickstart on it and the first menu entry told
-          # to use it, in text mode, logging to the serial port
+          # The install goes through the Zurbax installer, as on a USB stick; an
+          # answers file on the ISO gives it the choices a person would make
+          # (whole virtual disk, a test user) and it powers off when done. The
+          # Secure Boot key step is left out: it would wait at the firmware's key
+          # screen on the test boot.
+          cat > it/zurbax-test-answers.ini <<'INI'
+          [install]
+          language=en_US
+          keyboard=us
+          timezone=UTC
+          disk=/dev/vda
+          fullname=Zurbax Test
+          user=zurbax
+          password=zurbax
+          kernel_args=console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1
+          secure_boot_key=false
+          poweroff=true
+          INI
+          sed -i 's/^ *//' it/zurbax-test-answers.ini
+          # boot menu: start at once, and send the installer's messages to the serial port
           xorriso -osirrox on -indev "$iso" -extract /EFI/BOOT/grub.cfg it/grub.cfg >/dev/null 2>&1
           sed -i -e 's/^set timeout=.*/set timeout=1/' -e 's/^set default=.*/set default="0"/' \
-            -e "/^[[:space:]]*linux/ s|\$| inst.ks=hd:LABEL=$label:/ks.cfg inst.text console=ttyS0,115200|" it/grub.cfg
-          grep -n -E 'timeout|default|linux' it/grub.cfg | head -8
+            -e "/^[[:space:]]*linux/ s|\$| console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1|" it/grub.cfg
+          grep -n -E 'timeout|default|menuentry|linux' it/grub.cfg | head -12
           xorriso -indev "$iso" -outdev it/test.iso -boot_image any replay \
-            -map it/ks.cfg /ks.cfg -map it/grub.cfg /EFI/BOOT/grub.cfg -commit >/dev/null 2>&1
+            -map it/zurbax-test-answers.ini /zurbax-test-answers.ini -map it/grub.cfg /EFI/BOOT/grub.cfg -commit >/dev/null 2>&1
           ls -l it/test.iso
           qemu-img create -q -f qcow2 it/disk.qcow2 64G
           cp /usr/share/OVMF/OVMF_VARS_4M.fd it/vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd it/vars.fd
           code=$(ls /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE.fd 2>/dev/null | head -1)
           fw="-drive if=pflash,format=raw,readonly=on,file=$code -drive if=pflash,format=raw,file=it/vars.fd"
+          cat > qmp.py <<'PY'
+          import json, socket, sys, time
+          from PIL import Image
+          s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[2] if len(sys.argv) > 2 else "qmp.sock"); f = s.makefile("rw")
+          f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
+          f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
+          time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
+          PY
           echo "== installing (up to 45 min; stops early if the installer reports an error)"
           qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
             -drive file=it/disk.qcow2,if=virtio -drive file=it/test.iso,media=cdrom,if=none,id=cd \
-            -device virtio-scsi-pci -device scsi-cd,drive=cd,bootindex=0 \
+            -device virtio-scsi-pci -device scsi-cd,drive=cd,bootindex=0 -vga std \
             -nic user,model=virtio-net-pci -display none -serial file:it/install.log \
-            -pidfile it/qemu.pid -daemonize
+            -qmp unix:qmp-inst.sock,server,nowait -pidfile it/qemu.pid -daemonize
           rc=1
           for t in $(seq 1 180); do
             sleep 15
             if ! kill -0 "$(cat it/qemu.pid)" 2>/dev/null; then rc=0; break; fi   # powered off: done
-            if grep -q -a -i -E 'installer errors encountered|traceback|an unknown error has occurred|installation failed|kickstart insufficient' it/install.log; then
-              echo "the installer reported an error"; sleep 20; break
+            # pictures of the installer: early, and while the logo fills up
+            case $t in 8|16|24|40) python3 qmp.py "installer-$t" qmp-inst.sock 2>/dev/null || true ;; esac
+            if [ $t -eq 48 ] && ! grep -q -a 'zurbax-installer' it/install.log; then
+              echo "the Zurbax installer did not start within 12 minutes"; break
+            fi
+            if grep -q -a -E 'zurbax-installer: failed' it/install.log; then
+              echo "the Zurbax installer reported a failed install"; sleep 30; python3 qmp.py installer-failed qmp-inst.sock 2>/dev/null || true; break
             fi
           done
           kill "$(cat it/qemu.pid)" 2>/dev/null || true
           tail -c 20000 it/install.log > shots/install-log-tail.txt
           tail -60 it/install.log
           [ $rc -eq 0 ] || { echo "the install did not finish"; exit 1; }
+          echo "== Zurbax installer messages"; sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/install.log | grep -a -E 'zurbax-installer' | tail -80 || true
           grep -q -a 'Install finished' it/install.log || { echo "the install did not reach its last step"; exit 1; }
+          grep -q -a 'zurbax-installer: done' it/install.log || { echo "the Zurbax installer did not report a finished install"; exit 1; }
           if grep -q -a -i -E 'traceback|an unknown error has occurred|installation failed' it/install.log; then echo "the installer reported an error"; exit 1; fi
           echo "== booting the installed system"
           qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 $fw -drive file=it/disk.qcow2,if=virtio \
             -vga virtio -nic user,model=virtio-net-pci -display none -qmp unix:qmp.sock,server,nowait \
             -serial file:it/boot.log -daemonize
-          cat > qmp.py <<'PY'
-          import json, socket, sys, time
-          from PIL import Image
-          s = socket.socket(socket.AF_UNIX); s.connect("qmp.sock"); f = s.makefile("rw")
-          f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
-          f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
-          time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
-          PY
           # up only when the Zurbax bar reported itself ready and the screen shows a
           # graphical desktop (a text login means the desktop didn't start)
           sleep 150; python3 qmp.py installed-desktop
