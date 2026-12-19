@@ -11,6 +11,46 @@
 @define-color accent_fg_color @accent_fg@;
 @define-color accent_color @accent@;
 
+/* --------------------------------------------------------------- dock */
+window.zx-dock { background: transparent; }
+.zx-dock-panel { background: alpha(@zx_bg2, .86); border: 1px solid alpha(@zx_fg, .10); border-radius: 20px; padding: 8px 9px 8px 3px; }
+.zx-dock-item { margin: 3px 0; }
+.zx-dock-item .ind { min-width: 4px; min-height: 4px; border-radius: 2px; margin-right: 4px; background: transparent; }
+.zx-dock-item .ind.open { background: alpha(@zx_fg, .75); }
+.zx-dock-item .ind.focused { background: @zx_accent; }
+.zx-dock-item .icon { transition: transform 140ms ease-out; }
+.zx-dock-item .icon:hover { transform: scale(1.16); }
+.zx-dock-item .fallback { min-width: 46px; min-height: 46px; border-radius: 12px; background: @zx_bg3; }
+.zx-dock-item .fallback image { color: @zx_fg; }
+.zx-dock-item .launchpad { min-width: 46px; min-height: 46px; border-radius: 12px; background: @zx_bg3; }
+.zx-dock-item .launchpad .sq { min-width: 7px; min-height: 7px; border-radius: 2px; background: @zx_fg; }
+.zx-dock-item .launchpad .sq.mid { background: @zx_accent; }
+.zx-dock-col .sep { min-height: 1px; background: alpha(@zx_fg, .12); margin: 6px 2px 6px 10px; }
+popover.zx-dock-menu > contents { background: @zx_bg2; border: 1px solid @zx_border; border-radius: 10px; padding: 6px; }
+popover.zx-dock-menu .title { color: @zx_dim; font-size: 11px; padding: 2px 8px 4px; }
+popover.zx-dock-menu button { background: none; border: none; box-shadow: none; color: @zx_fg; padding: 6px 10px; border-radius: 6px; }
+popover.zx-dock-menu button:hover { background: @zx_bg3; }
+
+/* ---------------------------------------------------------- launchpad */
+window.zx-launchpad { background: alpha(@zx_bg, .94); }
+.zx-launchpad .pad { padding: 54px 40px 24px; }
+.zx-launchpad .pad-search { background: @zx_bg3; color: @zx_fg; border: 1px solid @zx_border; border-radius: 10px; padding: 8px 12px; margin-bottom: 40px; font-size: 15px; caret-color: @zx_accent; }
+.zx-launchpad .pad-search:focus-within { border-color: @zx_accent; outline: none; box-shadow: none; }
+.zx-launchpad scrolledwindow, .zx-launchpad viewport { background: none; }
+.zx-launchpad .pad-grid { background: none; }
+.zx-launchpad .pad-grid flowboxchild { background: none; border-radius: 16px; padding: 14px 6px; outline: none; }
+.zx-launchpad .pad-grid flowboxchild:hover { background: alpha(@zx_fg, .06); }
+.zx-launchpad .pad-grid flowboxchild:selected { background: alpha(@zx_accent, .16); }
+.zx-launchpad .app label { color: @zx_fg; font-size: 13px; }
+
+/* ----------------------------------------------- desktop corners */
+window.zx-desk { background: transparent; }
+.zx-desk .dots { color: @zx_fg; }
+.zx-desk .greet-row { margin-top: 30px; }
+.zx-desk .live { color: @zx_accent; font-size: 9px; }
+.zx-desk .greeting { color: @zx_fg; font-family: "JetBrains Mono", monospace; letter-spacing: 3px; font-size: 14px; }
+.zx-desk .date { color: @zx_dim; font-family: "JetBrains Mono", monospace; letter-spacing: 3px; font-size: 12px; margin-top: 10px; }
+
 /* ---------------------------------------------------------------- bar */
 window.zx-bar { background: @zx_bg; color: @zx_fg; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 12px; }
 .zx-bar-row { min-height: 26px; padding: 0 8px; }

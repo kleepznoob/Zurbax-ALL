@@ -81,7 +81,8 @@ kver=$(ls /usr/lib/modules | head -1)
 dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
 
 say "Zurbax desktop (native: bar, launcher, setup; themes)"
-install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-launcher $Z/desktop-out/usr/bin/zurbax-setup /usr/bin/
+install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-dock $Z/desktop-out/usr/bin/zurbax-launchpad \
+	$Z/desktop-out/usr/bin/zurbax-desktop $Z/desktop-out/usr/bin/zurbax-launcher $Z/desktop-out/usr/bin/zurbax-setup /usr/bin/
 # the installer is kept in the image only so the ISO build can copy it onto the
 # install USB (it runs there, in Fedora's installer environment)
 install -D -m 0755 $Z/desktop-out/usr/libexec/zurbax/zurbax-installer /usr/libexec/zurbax/zurbax-installer

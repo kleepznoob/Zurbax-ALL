@@ -154,6 +154,8 @@ include ~/.config/zurbax/sway.d/*
 exec dbus-update-activation-environment --systemd WAYLAND_DISPLAY SWAYSOCK XDG_CURRENT_DESKTOP XDG_SESSION_TYPE DISPLAY
 exec mako
 exec zurbax-bar
+exec zurbax-dock
+exec zurbax-desktop
 exec zurbax-launcher --daemon
 exec sh -c 'for a in /usr/libexec/polkit-gnome-authentication-agent-1 /usr/libexec/lxqt-policykit-agent /usr/bin/lxpolkit; do [ -x "$a" ] && exec "$a"; done'
 exec swayidle -w timeout 300 'swaylock -f' timeout 600 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' before-sleep 'swaylock -f'

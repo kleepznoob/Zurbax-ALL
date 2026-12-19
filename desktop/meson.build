@@ -16,11 +16,16 @@ endif
 
 common = static_library('zx', 'common/zx.c', c_args: args, dependencies: deps)
 
-foreach prog : ['bar', 'launcher', 'setup']
+foreach prog : ['bar', 'dock', 'launchpad', 'launcher', 'setup']
   executable('zurbax-' + prog, prog / 'main.c',
     c_args: args, dependencies: deps, link_with: common,
     include_directories: include_directories('common'), install: true)
 endforeach
+
+# the clock, greeting and shortcut icons in the desktop's corners
+executable('zurbax-desktop', 'corners/main.c',
+  c_args: args, dependencies: deps, link_with: common,
+  include_directories: include_directories('common'), install: true)
 
 # The installer runs on the install USB, in Fedora's installer environment,
 # which carries GTK 3 (not 4). It is a separate, self-contained program.

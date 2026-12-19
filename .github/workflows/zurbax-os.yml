@@ -94,7 +94,7 @@ jobs:
         run: |
           r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
           r 'sway --version; foot --version | head -1; firefox --version; code --version | head -1; gh --version | head -1; nvim --version | head -1'
-          r 'for b in zurbax-bar zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; test -x /usr/libexec/zurbax/zurbax-installer || { echo "missing: zurbax-installer"; exit 1; }; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
+          r 'for b in zurbax-bar zurbax-dock zurbax-launchpad zurbax-desktop zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; test -x /usr/libexec/zurbax/zurbax-installer || { echo "missing: zurbax-installer"; exit 1; }; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
           r 'gcc --version | head -1; clang --version | head -1; node --version; go version; cargo --version; podman --version; distrobox --version'
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
           r 'systemctl is-enabled zurbax-autologin.service greetd.service NetworkManager.service; systemctl get-default'
