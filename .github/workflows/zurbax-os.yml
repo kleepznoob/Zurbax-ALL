@@ -2,7 +2,8 @@
 # Universal Blue's signed NVIDIA driver, Zurbax) for NVIDIA graphics. The images are built and tested on the runner only
 # (nothing is pushed to a registry). With "[iso]" in the commit message it also
 # makes installer ISOs; with "[vm]" a test disk image (qcow2). Those are
-# uploaded to buzzheavier.com and the links printed in the job summary. An ISO
+# uploaded (Cloudflare R2 when its secrets are set, else the Internet Archive,
+# else buzzheavier.com) and the links printed in the job summary. An ISO
 # is only uploaded after it has installed itself onto a virtual disk and the
 # installed system has booted. Apps are not on the ISO: the first-boot setup
 # offers them, from Flathub.
@@ -348,6 +349,11 @@ jobs:
       - name: Upload
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[archive]')
         env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_URL: ${{ secrets.R2_PUBLIC_URL }}
           IA_ACCESS_KEY: ${{ secrets.IA_ACCESS_KEY }}
           IA_SECRET_KEY: ${{ secrets.IA_SECRET_KEY }}
         run: |
@@ -361,6 +367,25 @@ jobs:
             esac
             sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
             sha=$(sha256sum "$dest" | cut -d' ' -f1)
+            if [ -n "$R2_ACCOUNT_ID" ] && [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ] && [ -n "$R2_BUCKET" ]; then
+              # Cloudflare R2 (fast, free downloads): one fixed name per file, replaced
+              # by each new build, so the link stays the same and the free 10 GB holds it
+              command -v aws >/dev/null || pip3 install --quiet awscli
+              export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
+              export AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+              ep="https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com"
+              printf '%s  %s\n' "$sha" "$dest" > "$dest.sha256"
+              aws s3 cp "$dest" "s3://$R2_BUCKET/$dest" --endpoint-url "$ep" --only-show-errors
+              aws s3 cp "$dest.sha256" "s3://$R2_BUCKET/$dest.sha256" --endpoint-url "$ep" --only-show-errors
+              url="${R2_PUBLIC_URL%/}/$dest"
+              [ -n "$R2_PUBLIC_URL" ] || url="(uploaded to the $R2_BUCKET bucket; add the secret R2_PUBLIC_URL for its public link)"
+              echo "$dest $url sha256=$sha"
+              echo "- \`$dest\`: $url (sha256 \`$sha\`)" >> "$GITHUB_STEP_SUMMARY"
+              if [ -n "$R2_PUBLIC_URL" ]; then
+                curl -sfI "$url" | head -1 || echo "(the link doesn't open yet: turn on public access for the bucket)"
+              fi
+              rm -f "$dest" "$dest.sha256"; continue
+            fi
             if [ -n "$IA_ACCESS_KEY" ] && [ -n "$IA_SECRET_KEY" ]; then
               # the Internet Archive (archive.org): kept for good, one item per build
               item="zurbax-os-${{ matrix.name }}-$(date -u +%Y%m%d)-${GITHUB_SHA::7}"
