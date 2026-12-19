@@ -69,6 +69,21 @@ jobs:
           sudo mkdir -p /big/vartmp && sudo chmod 1777 /big/vartmp && sudo mount --bind /big/vartmp /var/tmp
           df -h /big
       - uses: actions/checkout@v4
+      - name: Upload destination
+        # with "[hf]": stop at once if the Hugging Face key is missing or can't write
+        if: contains(github.event.head_commit.message, '[iso]')
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          WANT_HF: ${{ contains(github.event.head_commit.message, '[hf]') }}
+        run: |
+          if [ -n "$HF_TOKEN" ]; then
+            who=$(curl -sf -H "Authorization: Bearer $HF_TOKEN" https://huggingface.co/api/whoami-v2) || { echo "HF_TOKEN doesn't work (Hugging Face refused it)"; exit 1; }
+            echo "upload: Hugging Face, account $(echo "$who" | jq -r .name), key type $(echo "$who" | jq -r '.auth.accessToken.role // "?"')"
+            echo "$who" | jq -e '.auth.accessToken.role | test("write|fineGrained")' >/dev/null || { echo "the key can't upload: make a Write token"; exit 1; }
+          else
+            echo "upload: no HF_TOKEN secret"
+            [ "$WANT_HF" != true ] || { echo "HF_TOKEN isn't set (repo Settings > Secrets and variables > Actions)"; exit 1; }
+          fi
       - name: Build the image
         run: |
           # Universal Blue publishes the base and the NVIDIA driver separately, and
@@ -349,6 +364,7 @@ jobs:
       - name: Upload
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[archive]')
         env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
@@ -367,6 +383,39 @@ jobs:
             esac
             sudo mv "$f" "$dest"; sudo chmod a+r "$dest"
             sha=$(sha256sum "$dest" | cut -d' ' -f1)
+            if [ -n "$HF_TOKEN" ]; then
+              # Hugging Face (fast CDN, no expiry): a public dataset repo "zurbax-os" of
+              # the token's owner; each build replaces the file, so the link stays the
+              # same, and older versions are squashed away
+              pip3 install --quiet --upgrade "huggingface_hub[hf_xet]"
+              url=$(python3 - "$dest" "$sha" <<'PY'
+          import os, sys
+          from huggingface_hub import HfApi
+          api = HfApi(token=os.environ["HF_TOKEN"])
+          repo = api.whoami()["name"] + "/zurbax-os"
+          api.create_repo(repo, repo_type="dataset", private=False, exist_ok=True)
+          path, sha = sys.argv[1], sys.argv[2]
+          name = os.path.basename(path)
+          link = f"https://huggingface.co/datasets/{repo}/resolve/main/{name}"
+          card = (f"# Zurbax OS\n\nThe Zurbax OS installer ISO (NVIDIA graphics). Write it to a USB stick "
+                  f"(Rufus, balenaEtcher or Fedora Media Writer) and start the PC from it.\n\n"
+                  f"- Download: {link}\n- sha256: `{sha}`\n- Website: https://www.zurbax.com\n")
+          api.upload_file(path_or_fileobj=card.encode(), path_in_repo="README.md", repo_id=repo, repo_type="dataset")
+          api.upload_file(path_or_fileobj=f"{sha}  {name}\n".encode(), path_in_repo=name + ".sha256", repo_id=repo, repo_type="dataset")
+          api.upload_file(path_or_fileobj=path, path_in_repo=name, repo_id=repo, repo_type="dataset",
+                          commit_message="Zurbax OS " + os.environ.get("GITHUB_SHA", "")[:7])
+          try:
+              api.super_squash_history(repo_id=repo, repo_type="dataset")   # keep only the newest ISO
+          except Exception as e:
+              print("(older versions kept:", e, ")", file=sys.stderr)
+          print(link)
+          PY
+              )
+              echo "$dest $url sha256=$sha"
+              echo "- \`$dest\`: $url (sha256 \`$sha\`)" >> "$GITHUB_STEP_SUMMARY"
+              curl -sfIL "$url" -o /dev/null -w '%{http_code}\n' || true
+              rm -f "$dest"; continue
+            fi
             if [ -n "$R2_ACCOUNT_ID" ] && [ -n "$R2_ACCESS_KEY_ID" ] && [ -n "$R2_SECRET_ACCESS_KEY" ] && [ -n "$R2_BUCKET" ]; then
               # Cloudflare R2 (fast, free downloads): one fixed name per file, replaced
               # by each new build, so the link stays the same and the free 10 GB holds it
