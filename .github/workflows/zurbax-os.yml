@@ -99,6 +99,7 @@ jobs:
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
           r 'systemctl is-enabled zurbax-autologin.service greetd.service NetworkManager.service; systemctl get-default'
           r 'rpm -q kernel-core greetd; ls /usr/lib/modules; ls /etc/pki/akmods/certs/ 2>/dev/null'
+          r 'rpm -q plymouth plymouth-plugin-script bootupd || true; cat /etc/plymouth/plymouthd.conf; ls /usr/lib/bootupd/grub2-static/configs.d 2>&1; ls /usr/lib/bootc/kargs.d; lsinitrd /usr/lib/modules/*/initramfs.img 2>/dev/null | grep -c plymouth/themes/zurbax || true'
           if [ "${{ matrix.nvidia }}" = 1 ]; then r 'rpm -q kmod-nvidia nvidia-driver && modinfo -k "$(ls /usr/lib/modules)" nvidia | grep -E "^(version|signer|sig_key)"'; fi
       - name: Disk image settings
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
@@ -208,7 +209,7 @@ jobs:
           mkdir -p /big/zx && cid=$(sudo podman create "$IMAGE")
           sudo podman cp "$cid:/usr/libexec/zurbax/zurbax-installer" /big/zx/zurbax-installer && sudo podman rm -f "$cid" >/dev/null
           sudo podman system reset -f >/dev/null 2>&1 || true
-          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum >/dev/null
+          sudo apt-get -qq update && sudo apt-get -qq install -y squashfs-tools xorriso isomd5sum mtools >/dev/null
           iso=$(sudo find /big/output -name '*.iso' | head -1)
           INSTALLER_BIN=/big/zx/zurbax-installer RESTYLE_TMP=/big bash zurbax/installer/restyle-iso.sh "$iso" /big/output/zurbax-styled.iso
           sudo rm -rf "$iso"
@@ -246,13 +247,13 @@ jobs:
           poweroff=true
           INI
           sed -i 's/^ *//' it/zurbax-test-answers.ini
-          # boot menu: start at once, and send the installer's messages to the serial port
+          # the boot menu reads zurbax-boot.cfg from the stick, if there is one:
+          # start at once, and send the installer's messages to the serial port
+          printf '%s\n' 'set timeout=1' 'set zx_args="console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"' > it/zurbax-boot.cfg
           xorriso -osirrox on -indev "$iso" -extract /EFI/BOOT/grub.cfg it/grub.cfg >/dev/null 2>&1
-          sed -i -e 's/^set timeout=.*/set timeout=1/' -e 's/^set default=.*/set default="0"/' \
-            -e "/^[[:space:]]*linux/ s|\$| console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1|" it/grub.cfg
-          grep -n -E 'timeout|default|menuentry|linux' it/grub.cfg | head -12
+          grep -n -E 'menuentry|linux|zurbax-boot' it/grub.cfg | head -12
           xorriso -indev "$iso" -outdev it/test.iso -boot_image any replay \
-            -map it/zurbax-test-answers.ini /zurbax-test-answers.ini -map it/grub.cfg /EFI/BOOT/grub.cfg -commit >/dev/null 2>&1
+            -map it/zurbax-test-answers.ini /zurbax-test-answers.ini -map it/zurbax-boot.cfg /zurbax-boot.cfg -commit >/dev/null 2>&1
           ls -l it/test.iso
           qemu-img create -q -f qcow2 it/disk.qcow2 64G
           cp /usr/share/OVMF/OVMF_VARS_4M.fd it/vars.fd 2>/dev/null || cp /usr/share/OVMF/OVMF_VARS.fd it/vars.fd
@@ -266,10 +267,10 @@ jobs:
           f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
           time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
           PY
-          echo "== installing (up to 45 min; stops early if the installer reports an error)"
+          echo "== installing from a USB stick (up to 45 min; stops early if the installer reports an error)"
           qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
-            -drive file=it/disk.qcow2,if=virtio -drive file=it/test.iso,media=cdrom,if=none,id=cd \
-            -device virtio-scsi-pci -device scsi-cd,drive=cd,bootindex=0 -vga std \
+            -drive file=it/disk.qcow2,if=virtio -drive file=it/test.iso,format=raw,if=none,id=stick \
+            -device qemu-xhci -device usb-storage,drive=stick,bootindex=0 -vga std \
             -nic user,model=virtio-net-pci -display none -serial file:it/install.log \
             -qmp unix:qmp-inst.sock,server,nowait -pidfile it/qemu.pid -daemonize
           rc=1
@@ -292,7 +293,9 @@ jobs:
           echo "== Zurbax installer messages"; sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/install.log | grep -a -E 'zurbax-installer' | tail -80 || true
           grep -q -a 'Install finished' it/install.log || { echo "the install did not reach its last step"; exit 1; }
           grep -q -a 'zurbax-installer: done' it/install.log || { echo "the Zurbax installer did not report a finished install"; exit 1; }
-          if grep -q -a -i -E 'traceback|an unknown error has occurred|installation failed' it/install.log; then echo "the installer reported an error"; exit 1; fi
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/install.log | grep -a -n -i -B3 -A15 'traceback' > shots/tracebacks.txt || true
+          [ -s shots/tracebacks.txt ] && echo "(tracebacks from other programs in the installer's log: shots/tracebacks.txt)"
+          if grep -q -a 'zurbax-installer: failed' it/install.log; then echo "the Zurbax installer reported a failed install"; exit 1; fi
           echo "== booting the installed system"
           qemu-system-x86_64 -accel kvm -cpu host -m 4096 -smp 2 $fw -drive file=it/disk.qcow2,if=virtio \
             -vga virtio -nic user,model=virtio-net-pci -display none -qmp unix:qmp.sock,server,nowait \

@@ -669,7 +669,7 @@ static void phase(double from, double to, double secs, const char *status)
 	if (from > progress_target)
 		progress_target = from;
 	phase_from = MAX(from, progress_target);
-	phase_to = to;
+	phase_to = MAX(to, phase_from);
 	phase_secs = secs;
 	phase_started = g_get_monotonic_time();
 	if (status)
@@ -788,12 +788,11 @@ static gboolean write_kickstart(GError **err)
 	g_string_append_printf(ks, "network --hostname=%s\n", q_host);
 	g_string_append_printf(ks, "ignoredisk --only-use=%s\n", disk);
 	g_string_append_printf(ks, "zerombr\nclearpart --all --initlabel --drives=%s --disklabel=gpt\nautopart --nohome\n", disk);
-	if (C.kernel_args && *C.kernel_args) {
-		g_autofree char *q_args = ks_quote(C.kernel_args);
-		g_string_append_printf(ks, "bootloader --boot-drive=%s --append=%s\n", disk, q_args);
-	} else {
-		g_string_append_printf(ks, "bootloader --boot-drive=%s\n", disk);
-	}
+	/* a start with the splash and no text (plus the test's own arguments) */
+	g_autofree char *kargs = g_strjoin(" ", "rhgb quiet loglevel=3 rd.udev.log_level=3 systemd.show_status=false vt.global_cursor_default=0",
+					   C.kernel_args && *C.kernel_args ? C.kernel_args : NULL, NULL);
+	g_autofree char *q_args = ks_quote(kargs);
+	g_string_append_printf(ks, "bootloader --boot-drive=%s --append=%s\n", disk, q_args);
 	g_string_append(ks, "rootpw --lock\n");
 	g_string_append_printf(ks, "user --name=%s --gecos=%s --groups=wheel --iscrypted --password=%s\n", C.user, q_name, hash);
 	g_string_append(ks, "xconfig --startxonboot\n");
@@ -808,6 +807,15 @@ static gboolean write_kickstart(GError **err)
 		"if [ -n \"$key\" ] && command -v mokutil >/dev/null && [ -d /sys/firmware/efi ]; then\n"
 		"  mokutil --timeout -1 || :\n"
 		"  printf 'universalblue\\nuniversalblue\\n' | mokutil --import \"$key\" || :\n"
+		"fi\n"
+		"%end\n");
+	/* the boot menu's look, where the boot menu can read it (the system
+	 * also keeps it there itself, from its next start on) */
+	g_string_append(ks,
+		"%post --log=/root/zurbax-post-boot.log\n"
+		"if [ -d /usr/share/zurbax/boot/grub-theme ] && [ -d /boot/grub2 ]; then\n"
+		"  mkdir -p /boot/grub2/themes && rm -rf /boot/grub2/themes/zurbax\n"
+		"  cp -r /usr/share/zurbax/boot/grub-theme /boot/grub2/themes/zurbax || :\n"
 		"fi\n"
 		"%end\n");
 	/* the Wi-Fi joined here works on the installed system too */
@@ -856,37 +864,43 @@ static void handle_line(const char *line)
 	if (!error_timer && (strstr(l, "traceback") || strstr(l, "an unknown error has occurred") || strstr(l, "installation failed") ||
 			     strstr(l, "kickstart insufficient") || strstr(l, "the installation was stopped")))
 		error_timer = g_timeout_add_seconds(60, stop_stuck_engine, NULL);
-	if (strstr(l, "storage") || strstr(l, "disklabel") || strstr(l, "partition") || strstr(l, "format"))
-		phase(0.04, 0.12, 20, "Preparing the disk…");
-	else if (strstr(l, "pre-install") || strstr(l, "pre install"))
-		phase(0.12, 0.15, 10, "Getting ready to copy…");
-	else if (strstr(l, "deploy") || strstr(l, "ostree") || strstr(l, "receiving objects") || strstr(l, "bootc") || strstr(l, "container") || strstr(l, "pulling") ||
-		 strstr(l, "fetch") || strstr(l, "layer") || strstr(l, "installing software") || strstr(l, "payload"))
-		phase(0.16, 0.84, 160, "Copying Zurbax OS to the disk…");
-	else if (strstr(l, "configur") || strstr(l, "users") || strstr(l, "network config") || strstr(l, "timezone"))
-		phase(0.85, 0.92, 30, "Setting up your account and settings…");
-	else if (strstr(l, "post-install") || strstr(l, "post install") || strstr(l, "post-installation"))
-		phase(0.92, 0.96, 30, "Finishing up…");
-	else if (strstr(l, "boot loader") || strstr(l, "bootloader"))
-		phase(0.96, 0.99, 20, "Installing the boot loader…");
-	/* "N/M" or "NN%" in a copy phase: follow it */
-	int a, b, pct;
-	const char *s;
-	if (phase_to <= 0.84 && phase_from >= 0.16) {
-		if ((s = strstr(line, "%")) && s > line) {
-			const char *q = s - 1;
-			while (q > line && g_ascii_isdigit(q[-1]))
-				q--;
-			if (sscanf(q, "%d%%", &pct) == 1 && pct >= 0 && pct <= 100) {
-				double v = 0.16 + 0.68 * pct / 100.0;
-				if (v > progress_target)
-					progress_target = v;
-			}
-		} else if (sscanf(line, "%*[^0-9]%d/%d", &a, &b) == 2 && b > 0 && a <= b) {
-			double v = 0.16 + 0.68 * (double)a / b;
-			if (v > progress_target)
-				progress_target = v;
+
+	/* the install engine's own step names, in the order it runs them (only
+	 * the start of a line counts, so its summary screen can't match) */
+	static const struct { const char *start; double at, to, secs; const char *status; } STEPS[] = {
+		{ "setting up the installation environment", 0.02, 0.04, 20, "Getting ready…" },
+		{ "configuring storage", 0.04, 0.10, 20, "Preparing the disk…" },
+		{ "creating ", 0.05, 0.10, 20, "Preparing the disk…" },
+		{ "running pre-installation", 0.11, 0.13, 10, "Getting ready to copy…" },
+		{ "installing the software", 0.14, 0.15, 10, "Copying Zurbax OS to the disk…" },
+		{ "deployment starting", 0.15, 0.85, 330, "Copying Zurbax OS to the disk…" },
+		{ "bootc deployment in progress", 0.15, 0.85, 330, "Copying Zurbax OS to the disk…" },
+		{ "deploying image", 0.15, 0.85, 330, "Copying Zurbax OS to the disk…" },
+		{ "deployment complete", 0.86, 0.87, 10, "Copying Zurbax OS to the disk…" },
+		{ "bootc deployment complete", 0.86, 0.87, 10, "Copying Zurbax OS to the disk…" },
+		{ "installing boot loader", 0.88, 0.89, 10, "Installing the boot loader…" },
+		{ "performing post-installation setup", 0.89, 0.91, 15, "Setting up your account and settings…" },
+		{ "configuring installed system", 0.91, 0.92, 10, "Setting up your account and settings…" },
+		{ "writing network configuration", 0.92, 0.93, 10, "Setting up your account and settings…" },
+		{ "creating users", 0.93, 0.94, 10, "Setting up your account and settings…" },
+		{ "generating initramfs", 0.94, 0.96, 30, "Finishing up…" },
+		{ "storing configuration files", 0.96, 0.97, 10, "Finishing up…" },
+		{ "running post-installation scripts", 0.97, 0.98, 20, "Finishing up…" },
+		{ "finalizing installation", 0.98, 0.99, 10, "Finishing up…" },
+		{ "complete!", 0.99, 0.995, 5, "Finishing up…" },
+	};
+	for (guint i = 0; i < G_N_ELEMENTS(STEPS); i++)
+		if (g_str_has_prefix(l, STEPS[i].start) && STEPS[i].at >= progress_target - 0.001) {
+			phase(STEPS[i].at, STEPS[i].to, STEPS[i].secs, STEPS[i].status);
+			break;
 		}
+	/* copying with a percentage ("Receiving objects: 45% …"): follow it */
+	int pct;
+	const char *s = strstr(l, "receiving objects:");
+	if (s && sscanf(s, "receiving objects: %d%%", &pct) == 1 && pct >= 0 && pct <= 100) {
+		double v = 0.15 + 0.70 * pct / 100.0;
+		if (v > progress_target)
+			progress_target = v;
 	}
 }
 

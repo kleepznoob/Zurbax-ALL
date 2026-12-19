@@ -76,9 +76,36 @@ key=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null | head -1 || true)
 echo "key: ${key:-none}"
 if [ "${NVIDIA:-0}" = 1 ] && [ -z "$key" ]; then echo "no akmods signing key in the image"; exit 1; fi
 
+say "boot: the Zurbax splash, a quiet start, and the boot menu's look"
+# the splash (Plymouth): the Zurbax mark and pulsing dots, no text
+dnf5 -y install --setopt=install_weak_deps=False plymouth plymouth-plugin-script
+install -d /usr/share/plymouth/themes/zurbax
+install -m 0644 $Z/edition/boot/plymouth/zurbax/* /usr/share/plymouth/themes/zurbax/
+if [ -f /usr/share/plymouth/plymouthd.defaults ]; then
+	sed -i 's/^Theme=.*/Theme=zurbax/' /usr/share/plymouth/plymouthd.defaults
+fi
+mkdir -p /etc/plymouth && printf '[Daemon]\nTheme=zurbax\n' > /etc/plymouth/plymouthd.conf
+# a start with no text on the screen (also set by the installer for the first start)
+install -D -m 0644 $Z/edition/boot/installed/20-zurbax-quiet.toml /usr/lib/bootc/kargs.d/20-zurbax-quiet.toml
+# the boot menu: hidden; hold Z at power-on for it (Zurbax OS, other drives,
+# UEFI Settings, Exit). Its look is copied onto /boot at each start.
+install -d /usr/share/zurbax/boot
+cp -r $Z/edition/boot/grub-theme /usr/share/zurbax/boot/grub-theme
+install -D -m 0755 $Z/edition/boot/installed/zurbax-boot-theme /usr/libexec/zurbax/zurbax-boot-theme
+install -m 0644 $Z/edition/boot/installed/zurbax-boot-theme.service /usr/lib/systemd/system/
+systemctl enable zurbax-boot-theme.service
+static=/usr/lib/bootupd/grub2-static/configs.d
+if [ -d "$static" ]; then
+	echo "boot menu parts before: $(ls $static | tr '\n' ' ')"
+	install -m 0644 $Z/edition/boot/installed/99_zurbax.cfg $Z/edition/boot/installed/30_uefi-firmware.cfg "$static/"
+	echo "boot menu parts now: $(ls $static | tr '\n' ' ')"
+else
+	echo "no $static here: the boot menu keeps Fedora's look"
+fi
+
 say "boot image (initramfs) with the drivers"
 kver=$(ls /usr/lib/modules | head -1)
-dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add ostree -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
+dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add "ostree plymouth" -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
 
 say "Zurbax desktop (native: bar, launcher, setup; themes)"
 install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-dock $Z/desktop-out/usr/bin/zurbax-launchpad \

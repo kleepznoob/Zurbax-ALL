@@ -1,0 +1,11 @@
+[Unit]
+Description=Zurbax boot menu look on /boot
+RequiresMountsFor=/boot
+ConditionPathIsDirectory=/boot/grub2
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/zurbax/zurbax-boot-theme
+
+[Install]
+WantedBy=multi-user.target

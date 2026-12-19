@@ -1,0 +1,62 @@
+# Zurbax boot menu: black, the dot grid, one column of icons, a red frame
+# around the chosen entry, nothing else. (make-boot-theme.py draws the art.)
+title-text: ""
+desktop-image: "background.png"
+desktop-image-scale-method: "crop"
+desktop-color: "#000000"
+terminal-font: "Zurbax Mono Regular 16"
+terminal-left: "10%"
+terminal-top: "10%"
+terminal-width: "80%"
+terminal-height: "80%"
+terminal-border: "0"
+
++ image {
+	left = 50%-32
+	top = 9%
+	width = 64
+	height = 64
+	file = "logo.png"
+}
+
++ boot_menu {
+	left = 50%-230
+	top = 24%
+	width = 460
+	height = 58%
+	item_font = "Zurbax Mono Regular 20"
+	selected_item_font = "Zurbax Mono Bold 20"
+	item_color = "#8a8a8a"
+	selected_item_color = "#ffffff"
+	icon_width = 52
+	icon_height = 52
+	item_icon_space = 22
+	item_height = 64
+	item_padding = 4
+	item_spacing = 22
+	selected_item_pixmap_style = "select_*.png"
+	scrollbar = false
+}
+
++ label {
+	id = "__timeout__"
+	left = 0
+	top = 86%
+	width = 100%
+	height = 20
+	align = "center"
+	color = "#8a8a8a"
+	font = "Zurbax Mono Regular 16"
+	text = "Starting in %d s"
+}
+
++ label {
+	left = 0
+	top = 91%
+	width = 100%
+	height = 20
+	align = "center"
+	color = "#4a4a4a"
+	font = "Zurbax Mono Regular 14"
+	text = "↑ ↓ choose · Enter start"
+}

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Zurbax
+Description=The Zurbax mark on black, with a row of pulsing dots
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/zurbax
+ScriptFile=/usr/share/plymouth/themes/zurbax/zurbax.script

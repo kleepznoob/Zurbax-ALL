@@ -1,0 +1,18 @@
+#!/usr/bin/bash
+# Keeps the Zurbax boot menu's look (fonts, icons) on /boot, where the boot
+# menu can read it before the system starts. Runs at each start; copies only
+# when the image brought a new version.
+set -u
+src=/usr/share/zurbax/boot/grub-theme
+dst=/boot/grub2/themes/zurbax
+[ -d "$src" ] && [ -d /boot/grub2 ] || exit 0
+diff -rq "$src" "$dst" >/dev/null 2>&1 && exit 0
+ro=0
+if ! touch /boot/grub2/.zurbax-w 2>/dev/null; then
+	mount -o remount,rw /boot && ro=1 || exit 0
+fi
+rm -f /boot/grub2/.zurbax-w
+mkdir -p /boot/grub2/themes
+rm -rf "$dst.new" && cp -r "$src" "$dst.new" && rm -rf "$dst" && mv "$dst.new" "$dst"
+[ "$ro" = 1 ] && mount -o remount,ro /boot
+echo "boot menu look updated"
