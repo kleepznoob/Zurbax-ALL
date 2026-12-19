@@ -215,7 +215,8 @@ jobs:
           sudo rm -rf "$iso"
           df -h /big
       - name: Install test (automatic install onto a virtual disk, then boot it)
-        if: contains(github.event.head_commit.message, '[iso]')
+        # "[notest]" in the commit message: straight to the upload
+        if: contains(github.event.head_commit.message, '[iso]') && !contains(github.event.head_commit.message, '[notest]')
         timeout-minutes: 75
         run: |
           sudo apt-get -qq install -y qemu-system-x86 qemu-utils ovmf python3-pil >/dev/null
