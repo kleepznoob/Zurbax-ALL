@@ -44,9 +44,32 @@ static const struct { const char *app_id, *title_prefix, *id; } MATCH[] = {
 	{ "foot", "Ollama", "zurbax-agent-ollama.desktop" },
 	{ "code-url-handler", NULL, "code.desktop" },
 	{ "Code", NULL, "code.desktop" },
-	{ "org.mozilla.firefox", NULL, "firefox.desktop" },
 	{ "footclient", NULL, "foot.desktop" },
 };
+
+/* one app, several desktop file names (Fedora, Flathub and upstream differ):
+ * the first is the name the dock keeps it under */
+static const char *const SAME_APP[][4] = {
+	{ "firefox.desktop", "org.mozilla.firefox.desktop", NULL },
+	{ "code.desktop", "com.visualstudio.code.desktop", "visual-studio-code.desktop", NULL },
+	{ "foot.desktop", "org.codeberg.dnkl.foot.desktop", NULL },
+	{ "org.gnome.Nautilus.desktop", "nautilus.desktop", NULL },
+};
+
+static const char *const *same_app(const char *id)
+{
+	for (guint g = 0; g < G_N_ELEMENTS(SAME_APP); g++)
+		for (int k = 0; SAME_APP[g][k]; k++)
+			if (g_str_equal(SAME_APP[g][k], id))
+				return SAME_APP[g];
+	return NULL;
+}
+
+static const char *canonical(const char *id)
+{
+	const char *const *g = same_app(id);
+	return g ? g[0] : id;
+}
 
 static GPtrArray *items;  /* Item*: kept first, in order, then open ones */
 static GPtrArray *docks;  /* GtkBox* (the item column of each dock) */
@@ -67,6 +90,7 @@ static void item_free(Item *it)
 static Item *item_new(const char *id, gboolean kept)
 {
 	Item *it = g_new0(Item, 1);
+	id = canonical(id);
 	it->id = g_strdup(id);
 	it->kept = kept;
 	it->windows = g_array_new(FALSE, FALSE, sizeof(gint64));
@@ -76,7 +100,12 @@ static Item *item_new(const char *id, gboolean kept)
 			it->icon = g_strdup(DEFAULTS[i].icon);
 			it->command = g_strdup(DEFAULTS[i].command);
 		}
-	GDesktopAppInfo *d = g_str_has_suffix(id, ".desktop") ? g_desktop_app_info_new(id) : NULL;
+	GDesktopAppInfo *d = NULL;
+	const char *const *g = same_app(id);
+	for (int k = 0; g && g[k] && !d; k++)
+		d = g_desktop_app_info_new(g[k]);
+	if (!d && g_str_has_suffix(id, ".desktop"))
+		d = g_desktop_app_info_new(id);
 	if (d) {
 		it->app = G_APP_INFO(d);
 		if (!it->name)
@@ -89,6 +118,7 @@ static Item *item_new(const char *id, gboolean kept)
 
 static Item *find_item(const char *id)
 {
+	id = canonical(id);
 	for (guint i = 0; i < items->len; i++) {
 		Item *it = g_ptr_array_index(items, i);
 		if (g_str_equal(it->id, id))
@@ -466,7 +496,9 @@ static void dock_new(GtkApplication *app, GdkMonitor *monitor)
 #ifdef HAVE_LAYER_SHELL
 	gtk_layer_init_for_window(GTK_WINDOW(win));
 	gtk_layer_set_namespace(GTK_WINDOW(win), "zurbax-dock");
-	gtk_layer_set_layer(GTK_WINDOW(win), GTK_LAYER_SHELL_LAYER_TOP);
+	/* the bottom layer: the bar (top layer) claims its strip first, so it
+	 * spans the whole width and the dock sits below it */
+	gtk_layer_set_layer(GTK_WINDOW(win), GTK_LAYER_SHELL_LAYER_BOTTOM);
 	gtk_layer_set_monitor(GTK_WINDOW(win), monitor);
 	/* left edge only: centred top to bottom, like the macOS dock */
 	gtk_layer_set_anchor(GTK_WINDOW(win), GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
