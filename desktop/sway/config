@@ -8,16 +8,20 @@ set $down j
 set $up k
 set $right l
 
-font pango:JetBrains Mono 10
+font pango:Inter SemiBold 10
 include /usr/share/zurbax/current/theme.sway
 include ~/.config/zurbax/current/*.sway
 
-# ---- look: tiles with small gaps, thin coloured borders, no title bars
+# ---- look: tiles that float on the wallpaper, thin coloured borders, no
+# title bars; rounded corners, soft shadows and frosted glass come from
+# fx.conf (SwayFX; the plain fallback leaves them out)
 default_border pixel 2
 default_floating_border pixel 2
-gaps inner 6
-gaps outer 0
-smart_borders on
+gaps inner 10
+gaps outer 4
+smart_borders off
+swaynag_command -
+for_window [title="^About Zurbax OS$"] floating enable
 titlebar_padding 1
 hide_edge_borders none
 focus_follows_mouse yes

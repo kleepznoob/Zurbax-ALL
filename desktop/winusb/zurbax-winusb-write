@@ -1,0 +1,212 @@
+#!/usr/bin/bash
+# zurbax-winusb-write: writes a bootable Windows USB stick from an official
+# Windows ISO, with the Zurbax extras. Run by "Make a Windows USB"
+# (zurbax-winusb) through pkexec, so it runs as root; it erases only the
+# USB stick it is given, and refuses anything that isn't a USB stick.
+#
+#   zurbax-winusb-write --iso FILE --device /dev/sdX --options FILE
+#
+# The stick: one FAT32 partition (every UEFI PC starts from it, with Secure
+# Boot on, through Windows' own signed loader). Windows' install image is
+# split in parts when it's over FAT32's 4 GB file limit. Microsoft's files
+# are copied as they are; the extras are a setup answer file
+# (autounattend.xml) and scripts Windows runs at the first sign-in.
+#
+# Options file (key=value): look=1 (the Zurbax look: a dock and menu bar,
+# Spotlight-style search, Quick Look, dark with the Zurbax red, the Zurbax
+# wallpaper), checks=1 (skip the TPM, Secure Boot, RAM and CPU checks),
+# account=NAME (a local account, no Microsoft sign-in), clean=1 (no ads,
+# suggested apps, Copilot, Recall or telemetry; the extra apps removed),
+# privacy=1 (skip the privacy and online-account pages).
+#
+# Prints "progress N", "status TEXT", then "done" or "error TEXT".
+set -uo pipefail
+SHARE=${ZURBAX_WINUSB_SHARE:-/usr/share/zurbax/winusb}
+WALL=${ZURBAX_WALLPAPER:-/usr/share/zurbax/themes/zurbax/wallpaper.png}
+SPLIT_MB=${ZX_WIM_SPLIT_MB:-3800}
+
+say() { echo "status $*"; }
+fail() { echo "error $*"; cleanup; exit 1; }
+W=""
+cleanup() {
+	[ -n "$W" ] || return 0
+	mountpoint -q "$W/usb" && umount "$W/usb"
+	mountpoint -q "$W/iso" && umount "$W/iso"
+	rm -rf "$W"
+	W=""
+}
+trap 'echo "error stopped"; cleanup; exit 1' INT TERM
+
+iso="" dev="" opts=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--iso) iso=$2; shift 2 ;;
+	--device) dev=$2; shift 2 ;;
+	--options) opts=$2; shift 2 ;;
+	*) fail "unknown argument $1" ;;
+	esac
+done
+[ -f "$iso" ] || fail "the ISO file isn't there"
+[ -b "$dev" ] || fail "$dev isn't a disk"
+[ "$(id -u)" = 0 ] || fail "needs to run as administrator"
+
+opt() { [ -n "$opts" ] && [ -f "$opts" ] && sed -n "s/^$1=//p" "$opts" | head -1; }
+look=$(opt look) checks=$(opt checks) account=$(opt account) clean=$(opt clean) privacy=$(opt privacy)
+# a Windows account name: letters, digits, space, . - _ ; at most 20
+account=$(printf '%s' "$account" | tr -cd 'A-Za-z0-9 ._-' | cut -c1-20 | sed 's/^ *//; s/ *$//')
+
+# ---- only a USB stick, never the system's own disk
+name=$(basename "$dev")
+case "$name" in
+	loop*) [ "${ZX_WINUSB_TEST_LOOP:-}" = 1 ] || fail "$dev isn't a USB stick" ;;   # tests only
+	*)
+		[ "$(lsblk -dno TYPE "$dev")" = disk ] || fail "$dev isn't a whole disk"
+		rm_=$(lsblk -dno RM "$dev" | tr -d ' ') tran=$(lsblk -dno TRAN "$dev" | tr -d ' ')
+		[ "$rm_" = 1 ] || [ "$tran" = usb ] || fail "$dev isn't a USB stick"
+		;;
+esac
+if lsblk -nro MOUNTPOINTS "$dev" 2>/dev/null | grep -qxE '/|/boot|/boot/efi|/sysroot|/usr|/var|/home'; then
+	fail "$dev holds this system"
+fi
+size=$(blockdev --getsize64 "$dev")
+[ "$size" -ge $((7 * 1000 * 1000 * 1000)) ] || fail "the stick is too small (8 GB or more needed)"
+
+W=$(mktemp -d /tmp/zurbax-winusb.XXXXXX)
+mkdir -p "$W/iso" "$W/usb"
+
+# ---- the ISO
+say "Opening the Windows ISO…"
+echo "progress 1"
+mount -o loop,ro "$iso" "$W/iso" 2>/dev/null || fail "couldn't open the ISO"
+img=""
+for f in sources/install.wim sources/install.esd sources/install.swm; do
+	[ -f "$W/iso/$f" ] && img=$f && break
+done
+[ -n "$img" ] && [ -f "$W/iso/sources/boot.wim" ] || fail "this isn't a Windows install ISO"
+[ -d "$W/iso/efi/boot" ] || [ -d "$W/iso/EFI/BOOT" ] || fail "this Windows ISO can't start on UEFI PCs"
+total=$(du -sb "$W/iso" | cut -f1)
+[ "$total" -lt $((size - 200 * 1000 * 1000)) ] || fail "the stick is too small for this ISO"
+
+# ---- the stick: one FAT32 partition
+say "Erasing the USB stick…"
+echo "progress 3"
+for p in $(lsblk -nro PATH "$dev" | tail -n +2); do umount "$p" 2>/dev/null || true; done
+wipefs -a -q "$dev" || fail "couldn't erase $dev"
+printf 'label: dos\n,,c,*\n' | sfdisk -q "$dev" || fail "couldn't partition $dev"
+partprobe "$dev" 2>/dev/null || blockdev --rereadpt "$dev" 2>/dev/null || true
+udevadm settle 2>/dev/null || true
+part=$(lsblk -nro PATH "$dev" | sed -n 2p)
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -b "$part" ] && break; sleep 0.5; part=$(lsblk -nro PATH "$dev" | sed -n 2p); done
+[ -b "$part" ] || fail "the new partition didn't appear"
+mkfs.vfat -F 32 -n ZURBAX-WIN "$part" >/dev/null || fail "couldn't format the stick"
+mount "$part" "$W/usb" || fail "couldn't open the stick"
+
+# ---- copy Windows (install image last: it is most of it)
+say "Copying Windows…"
+done_bytes=0
+progress() { echo "progress $((5 + 85 * done_bytes / total))"; }
+(cd "$W/iso" && find . -type d) | while read -r d; do mkdir -p "$W/usb/$d"; done
+while IFS= read -r -d '' f; do
+	rel=${f#./}
+	[ "$rel" = "$img" ] && continue
+	cp --no-preserve=mode,ownership "$W/iso/$rel" "$W/usb/$rel" || fail "couldn't copy $rel"
+	done_bytes=$((done_bytes + $(stat -c %s "$W/iso/$rel")))
+	progress
+done < <(cd "$W/iso" && find . -type f -print0)
+isz=$(stat -c %s "$W/iso/$img")
+if [ "$isz" -ge $((4 * 1024 * 1024 * 1024 - 1)) ] || [ "${ZX_WIM_SPLIT_MB:-}" != "" ]; then
+	say "Copying Windows (its biggest file, in parts)…"
+	wimlib-imagex split "$W/iso/$img" "$W/usb/sources/install.swm" "$SPLIT_MB" >/dev/null || fail "couldn't split the Windows image"
+else
+	say "Copying Windows (its biggest file)…"
+	cp --no-preserve=mode,ownership "$W/iso/$img" "$W/usb/$img" || fail "couldn't copy $img"
+fi
+done_bytes=$((done_bytes + isz)); progress
+
+# ---- the extras
+say "Adding the Zurbax extras…"
+S="$W/usb/sources/\$OEM\$/\$\$/Setup/Scripts"
+mkdir -p "$S"
+xml="$W/usb/autounattend.xml"
+x() { printf '%s\n' "$@" >>"$xml"; }
+n=0
+cmd() { # a RunSynchronousCommand
+	n=$((n + 1))
+	x "        <RunSynchronousCommand wcm:action=\"add\"><Order>$n</Order><Path>$1</Path></RunSynchronousCommand>"
+}
+: >"$xml"
+x '<?xml version="1.0" encoding="utf-8"?>' \
+  '<!-- Written by Zurbax "Make a Windows USB". Windows Setup reads it from the stick. -->' \
+  '<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">' \
+  '  <settings pass="windowsPE">' \
+  '    <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">' \
+  '      <UserData><AcceptEula>true</AcceptEula></UserData>'
+if [ "$checks" = 1 ]; then
+	x '      <RunSynchronous>'
+	n=0
+	for k in BypassTPMCheck BypassSecureBootCheck BypassRAMCheck BypassCPUCheck BypassStorageCheck; do
+		cmd "reg add HKLM\\SYSTEM\\Setup\\LabConfig /v $k /t REG_DWORD /d 1 /f"
+	done
+	x '      </RunSynchronous>'
+fi
+x '    </component>' '  </settings>'
+if [ "$clean" = 1 ] || [ -n "$account" ] || [ "$privacy" = 1 ]; then
+	x '  <settings pass="specialize">' \
+	  '    <component name="Microsoft-Windows-Deployment" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">' \
+	  '      <RunSynchronous>'
+	n=0
+	[ -n "$account" ] && cmd 'reg add HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f'
+	if [ "$clean" = 1 ]; then
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent /v DisableWindowsConsumerFeatures /t REG_DWORD /d 1 /f'
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\CloudContent /v DisableConsumerAccountStateContent /t REG_DWORD /d 1 /f'
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\DataCollection /v AllowTelemetry /t REG_DWORD /d 0 /f'
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsCopilot /v TurnOffWindowsCopilot /t REG_DWORD /d 1 /f'
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsAI /v DisableAIDataAnalysis /t REG_DWORD /d 1 /f'
+		cmd 'reg add HKLM\SOFTWARE\Policies\Microsoft\Dsh /v AllowNewsAndInterests /t REG_DWORD /d 0 /f'
+		cmd 'reg add &quot;HKLM\SOFTWARE\Policies\Microsoft\Windows\Windows Search&quot; /v AllowCortana /t REG_DWORD /d 0 /f'
+	fi
+	x '      </RunSynchronous>' '    </component>' '  </settings>'
+fi
+x '  <settings pass="oobeSystem">' \
+  '    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">'
+if [ "$privacy" = 1 ] || [ -n "$account" ]; then
+	x '      <OOBE>' '        <HideEULAPage>true</HideEULAPage>'
+	[ -n "$account" ] && x '        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>'
+	[ "$privacy" = 1 ] && x '        <ProtectYourPC>3</ProtectYourPC>'
+	x '      </OOBE>'
+fi
+if [ -n "$account" ]; then
+	# a local administrator with no password for the first sign-in; Windows
+	# asks for a new password at the next one
+	x '      <UserAccounts><LocalAccounts><LocalAccount wcm:action="add">' \
+	  "        <Name>$account</Name><DisplayName>$account</DisplayName><Group>Administrators</Group>" \
+	  '        <Password><Value></Value><PlainText>true</PlainText></Password>' \
+	  '      </LocalAccount></LocalAccounts></UserAccounts>' \
+	  "      <AutoLogon><Username>$account</Username><Enabled>true</Enabled><LogonCount>1</LogonCount>" \
+	  '        <Password><Value></Value><PlainText>true</PlainText></Password></AutoLogon>'
+fi
+if [ "$look" = 1 ] || [ "$clean" = 1 ] || [ -n "$account" ]; then
+	x '      <FirstLogonCommands>'
+	n=0
+	fl() { n=$((n + 1)); x "        <SynchronousCommand wcm:action=\"add\"><Order>$n</Order><CommandLine>$1</CommandLine></SynchronousCommand>"; }
+	[ -n "$account" ] && fl "net user &quot;$account&quot; /logonpasswordchg:yes"
+	if [ "$look" = 1 ] || [ "$clean" = 1 ]; then
+		fl "powershell -NoProfile -ExecutionPolicy Bypass -File C:\\Windows\\Setup\\Scripts\\zurbax-first-sign-in.ps1 -Look $([ "$look" = 1 ] && echo 1 || echo 0) -Clean $([ "$clean" = 1 ] && echo 1 || echo 0)"
+	fi
+	x '      </FirstLogonCommands>'
+fi
+x '    </component>' '  </settings>' '</unattend>'
+
+# the scripts Windows runs at the first sign-in (copied to C:\Windows\Setup\Scripts)
+cp "$SHARE/windows/zurbax-first-sign-in.ps1" "$SHARE/windows/zurbax-finish.ps1" "$S/" || fail "the Zurbax scripts are missing"
+[ -f "$WALL" ] && cp "$WALL" "$S/zurbax-wallpaper.png"
+cp "$SHARE/windows/README.txt" "$W/usb/ZURBAX-README.txt" 2>/dev/null || true
+
+say "Finishing…"
+echo "progress 95"
+sync
+umount "$W/usb" || fail "couldn't close the stick"
+umount "$W/iso" || true
+cleanup
+echo "progress 100"
+echo "done"

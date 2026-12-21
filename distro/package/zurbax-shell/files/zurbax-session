@@ -59,11 +59,20 @@ LOG="$HOME/.cache/zurbax/session.log"
 # on systemd, sway's messages also go to the system journal (journalctl -t zurbax-session)
 JOURNAL=""; [ "$SYSTEMD" = 1 ] && command -v systemd-cat >/dev/null && JOURNAL="systemd-cat -t zurbax-session --level-prefix=false"
 echo "zurbax-session: starting sway (gpu: ${gpu:-none}, renderer: ${WLR_RENDERER:-gpu}, extra: ${SWAY_EXTRA:-none})" | tee "$LOG" | ${JOURNAL:-cat} >/dev/null
+# SwayFX (glass, shadows, rounded corners) needs the GPU; with software
+# rendering, Fedora's plain sway runs instead, without the effects
+SWAY=sway CONF=/etc/zurbax/sway.conf
+if [ -z "${WLR_RENDERER:-}" ] && [ -f /etc/zurbax/sway-fx.conf ]; then
+	CONF=/etc/zurbax/sway-fx.conf
+elif command -v sway-plain >/dev/null; then
+	SWAY=sway-plain
+fi
+echo "zurbax-session: compositor $SWAY, config $CONF" | ${JOURNAL:-cat} >/dev/null
 if [ "$SYSTEMD" = 1 ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
 	# the user's systemd bus already exists: portals, PipeWire and Flatpak live there
-	set -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf
+	set -- $SWAY $SWAY_EXTRA -c $CONF
 else
-	set -- dbus-run-session -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf
+	set -- dbus-run-session -- $SWAY $SWAY_EXTRA -c $CONF
 fi
 if [ -n "$JOURNAL" ]; then
 	# keep sway's exit code: run it in the background, its output through tee to the journal

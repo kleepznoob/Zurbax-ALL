@@ -5,7 +5,7 @@ programs, written in C with GTK 4 and gtk4-layer-shell.
 
 | Program | What it is |
 |---|---|
-| `zurbax-bar` | Top bar: workspaces, clock, and icons for AI, Bluetooth, network, volume, system, battery, power |
+| `zurbax-bar` | The menu bar: the Z menu (about, apps, theme, lock, sleep, restart) and the app in front; the Spaces as dots; status icons, the Control Center (Wi-Fi, Bluetooth, Do Not Disturb, sound, brightness), date and time |
 | `zurbax-dock` | macOS-style dock on the left: Launchpad, kept apps, open apps (dot beside an open app, red for the one in front); right click to keep or remove; the list is in `~/.config/zurbax/dock` |
 | `zurbax-launchpad` | Every app on one full screen with search, like macOS Launchpad |
 | `zurbax-desktop` | The desktop's top-left corner: the time in dot-matrix digits, a greeting and the date |
@@ -15,7 +15,7 @@ programs, written in C with GTK 4 and gtk4-layer-shell.
 | `scripts/zurbax-agent` | AI coding agents per user: Claude Code, Codex, Gemini CLI, opencode, Ollama |
 | `scripts/zurbax-install-queue` | Installs what setup queued, with a notification for each |
 
-Notifications, lock and idle are mako, swaylock and swayidle; the terminal is foot.
+The compositor is SwayFX (sway with rounded corners, shadows and frosted glass; `sway/fx.conf`), with Fedora's plain sway as the fallback for software rendering. The interface font is Inter. Notifications, lock and idle are mako, swaylock and swayidle; the terminal is foot.
 
 ## Build
 

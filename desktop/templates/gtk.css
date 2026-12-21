@@ -13,7 +13,7 @@
 
 /* --------------------------------------------------------------- dock */
 window.zx-dock { background: transparent; }
-.zx-dock-panel { background: alpha(@zx_bg2, .86); border: 1px solid alpha(@zx_fg, .10); border-radius: 20px; padding: 8px 9px 8px 3px; }
+.zx-dock-panel { background: alpha(@zx_bg2, .55); border: 1px solid alpha(@zx_fg, .10); border-radius: 20px; padding: 8px 9px 8px 3px; }
 .zx-dock-item { margin: 3px 0; }
 .zx-dock-item .ind { min-width: 4px; min-height: 4px; border-radius: 2px; margin-right: 4px; background: transparent; }
 .zx-dock-item .ind.open { background: alpha(@zx_fg, .75); }
@@ -32,7 +32,7 @@ popover.zx-dock-menu button { background: none; border: none; box-shadow: none; 
 popover.zx-dock-menu button:hover { background: @zx_bg3; }
 
 /* ---------------------------------------------------------- launchpad */
-window.zx-launchpad { background: alpha(@zx_bg, .94); }
+window.zx-launchpad { background: alpha(@zx_bg, .55); font-family: "Inter", "Inter Variable", "Noto Sans", sans-serif; }
 .zx-launchpad .pad { padding: 54px 40px 24px; }
 .zx-launchpad .pad-search { background: @zx_bg3; color: @zx_fg; border: 1px solid @zx_border; border-radius: 10px; padding: 8px 12px; margin-bottom: 40px; font-size: 15px; caret-color: @zx_accent; }
 .zx-launchpad .pad-search:focus-within { border-color: @zx_accent; outline: none; box-shadow: none; }
@@ -48,32 +48,52 @@ window.zx-desk { background: transparent; }
 .zx-desk .dots { color: @zx_fg; }
 .zx-desk .greet-row { margin-top: 30px; }
 .zx-desk .live { color: @zx_accent; font-size: 9px; }
-.zx-desk .greeting { color: @zx_fg; font-family: "JetBrains Mono", monospace; letter-spacing: 3px; font-size: 14px; }
+.zx-desk .greeting { color: @zx_fg; font-family: "JetBrains Mono", monospace; font-weight: 600; letter-spacing: 3px; font-size: 14px; }
 .zx-desk .date { color: @zx_dim; font-family: "JetBrains Mono", monospace; letter-spacing: 3px; font-size: 12px; margin-top: 10px; }
 
 /* ---------------------------------------------------------------- bar */
-window.zx-bar { background: @zx_bg; color: @zx_fg; font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace; font-size: 12px; }
-.zx-bar-row { min-height: 26px; padding: 0 8px; }
-.zx-bar button { background: none; border: none; box-shadow: none; outline: none; color: @zx_fg; padding: 0 7px; margin: 0; min-height: 0; min-width: 0; border-radius: 0; }
-.zx-bar button:hover { background: none; color: @zx_accent; }
-.zx-bar button:hover image { color: @zx_accent; }
-.zx-bar .logo { font-weight: 900; font-size: 13px; color: @zx_accent; padding: 0 12px 0 4px; }
-.zx-bar .ws { color: @zx_fg; padding: 0 6px; font-weight: 500; }
-.zx-bar .ws.empty { color: alpha(@zx_dim, .55); }
-.zx-bar .ws.occupied { color: @zx_fg; }
-.zx-bar .ws.visible { color: @zx_fg; font-weight: 700; }
-.zx-bar .ws.focused { color: @zx_accent; font-weight: 800; }
-.zx-bar .ws.urgent { color: @c1@; }
-.zx-bar .clock { color: @zx_fg; font-weight: 500; }
-.zx-bar .module image { color: @zx_fg; -gtk-icon-size: 13px; }
-.zx-bar .module { padding: 0 8px; }
+/* see-through: the compositor blurs what is behind it (frosted glass) */
+window.zx-bar { background: alpha(@zx_bg, .62); color: @zx_fg; font-family: "Inter", "Inter Variable", "Noto Sans", sans-serif; font-size: 13px; }
+.zx-bar-row { min-height: 28px; padding: 0 8px; }
+.zx-bar button, .zx-bar menubutton > button { background: none; border: none; box-shadow: none; outline: none; color: @zx_fg; padding: 0 7px; margin: 0 1px; min-height: 0; min-width: 0; border-radius: 6px; }
+.zx-bar button:hover, .zx-bar menubutton > button:hover, .zx-bar menubutton > button:checked { background: alpha(@zx_fg, .12); }
+.zx-bar .logo > button { font-family: "JetBrains Mono", monospace; font-weight: 900; font-size: 14px; color: @zx_accent; padding: 0 9px; }
+.zx-bar .app { font-weight: 700; padding: 0 8px 0 4px; }
+.zx-bar .spaces button { padding: 0 4px; border-radius: 6px; }
+.zx-bar .spaces .dot { min-width: 7px; min-height: 7px; border-radius: 4px; background: alpha(@zx_fg, .22); transition: all 180ms ease-out; }
+.zx-bar .spaces .occupied .dot, .zx-bar .spaces .visible .dot { background: alpha(@zx_fg, .62); }
+.zx-bar .spaces .focused .dot { min-width: 20px; background: @zx_accent; }
+.zx-bar .spaces .urgent .dot { background: @c3@; }
+.zx-bar .clock { color: @zx_fg; font-weight: 600; padding: 0 6px 0 10px; font-feature-settings: "tnum"; }
+.zx-bar .module image { color: @zx_fg; -gtk-icon-size: 14px; }
+.zx-bar .module { padding: 0 7px; }
 .zx-bar .ai { color: @zx_accent; font-weight: 800; font-size: 11px; letter-spacing: 1px; }
-.zx-bar .power image { color: @zx_dim; }
-tooltip { background: @zx_bg2; color: @zx_fg; border: 1px solid @zx_border; border-radius: 6px; font-family: "JetBrains Mono", monospace; font-size: 11px; }
+/* the Control Center's icon: two little sliders */
+.zx-bar .cc-btn .bar-line { min-width: 9px; min-height: 2px; border-radius: 1px; background: @zx_fg; margin-top: 1px; }
+.zx-bar .cc-btn .knob { min-width: 4px; min-height: 4px; border-radius: 2px; background: @zx_accent; }
+
+/* menus and the Control Center: glass cards */
+popover.zx-pop > contents { background: alpha(@zx_bg2, .94); color: @zx_fg; border: 1px solid alpha(@zx_fg, .10); border-radius: 16px; padding: 7px; box-shadow: 0 16px 40px rgba(0, 0, 0, .45); font-family: "Inter", "Inter Variable", "Noto Sans", sans-serif; font-size: 13px; }
+popover.zx-pop .zmenu-item { background: none; border: none; box-shadow: none; color: @zx_fg; padding: 5px 12px; border-radius: 8px; font-weight: 500; }
+popover.zx-pop .zmenu-item:hover { background: @zx_accent; color: @zx_accent_fg; }
+popover.zx-pop .zmenu-sep { margin: 5px 10px; background: alpha(@zx_fg, .10); min-height: 1px; }
+popover.zx-pop .cc-tile { background: alpha(@zx_fg, .07); border: none; box-shadow: none; border-radius: 14px; padding: 10px 12px; color: @zx_fg; }
+popover.zx-pop .cc-tile:hover { background: alpha(@zx_fg, .11); }
+popover.zx-pop .cc-tile:checked { background: @zx_accent; color: @zx_accent_fg; }
+popover.zx-pop .cc-tile .cc-icon { -gtk-icon-size: 18px; }
+popover.zx-pop .cc-title { font-weight: 700; }
+popover.zx-pop .cc-sub { font-size: 11px; opacity: .75; }
+popover.zx-pop .cc-card { background: alpha(@zx_fg, .07); border-radius: 14px; padding: 10px 12px; }
+popover.zx-pop scale trough { min-height: 6px; border-radius: 3px; background: alpha(@zx_fg, .16); }
+popover.zx-pop scale highlight { background-image: none; background-color: @zx_accent; border: none; box-shadow: none; border-radius: 3px; }
+popover.zx-pop scale fill { background-image: none; background-color: transparent; }
+popover.zx-pop scale slider { min-width: 16px; min-height: 16px; border-radius: 8px; background: #ffffff; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); margin: -6px; }
+popover.zx-pop .cc-link { background: alpha(@zx_fg, .07); border: none; box-shadow: none; border-radius: 10px; padding: 6px; color: @zx_fg; font-size: 12px; }
+popover.zx-pop .cc-link:hover { background: alpha(@zx_fg, .14); }
 
 /* ----------------------------------------------------------- launcher */
 window.zx-launcher { background: transparent; }
-.zx-panel { background: @zx_bg; color: @zx_fg; border: 1px solid @zx_border; border-radius: 10px; padding: 6px; }
+.zx-panel { background: alpha(@zx_bg, .78); color: @zx_fg; border: 1px solid alpha(@zx_fg, .10); border-radius: 12px; padding: 6px; font-family: "Inter", "Inter Variable", "Noto Sans", sans-serif; }
 .zx-search { background: @zx_bg2; color: @zx_fg; border: none; box-shadow: none; outline: none; border-radius: 6px; padding: 10px 12px; margin: 4px 4px 8px; font-size: 15px; caret-color: @zx_accent; }
 .zx-search > text > placeholder { color: @zx_dim; }
 .zx-list { background: transparent; }

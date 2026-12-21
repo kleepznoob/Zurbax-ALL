@@ -29,7 +29,7 @@ rpm -q sway firefox greetd NetworkManager pipewire wireplumber flatpak python3 m
 
 say "desktop: Zurbax bar, launcher and setup need these"
 dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable \
-	gtk4 gtk4-layer-shell json-glib mako swaylock swayidle swaybg slurp wl-clipboard libnotify \
+	gtk4 gtk4-layer-shell json-glib mako swaylock swayidle swaybg slurp wl-clipboard libnotify rsms-inter-fonts brightnessctl \
 	nautilus pavucontrol NetworkManager-tui wdisplays playerctl polkit-gnome xdg-utils util-linux
 rpm -q gtk4 gtk4-layer-shell json-glib mako swaylock swayidle swaybg
 
@@ -47,7 +47,12 @@ printf '%s\n' "[code]" "name=Visual Studio Code" "baseurl=https://packages.micro
 dnf5 -y install code
 rpm -q code
 sed -i 's/^enabled=1/enabled=0/' /etc/yum.repos.d/vscode.repo   # new versions come with new Zurbax images
-# our sway: 1.12 with the Zurbax title bar buttons (built in the first stage)
+# our sway: SwayFX 0.6 (sway 1.12 with rounded corners, shadows, blur; built
+# in the first stage), with its effects library
+dnf5 -y install --setopt=install_weak_deps=False scenefx
+# Fedora's plain sway stays, as the fallback when SwayFX can't run (software
+# rendering, as in many virtual machines)
+cp /usr/bin/sway /usr/bin/sway-plain
 install -m 0755 $Z/sway /usr/bin/sway
 sway --version
 
@@ -107,6 +112,25 @@ say "boot image (initramfs) with the drivers"
 kver=$(ls /usr/lib/modules | head -1)
 dracut --no-hostonly --kver "$kver" --reproducible --zstd -v --add "ostree plymouth" -f "/usr/lib/modules/$kver/initramfs.img" 2>&1 | tail -3
 
+say "the look of every app: Inter, dark"
+# Inter (an original, open typeface) for the interface, JetBrains Mono for code
+cat >/usr/share/glib-2.0/schemas/zz-zurbax.gschema.override <<'EOC'
+[org.gnome.desktop.interface]
+font-name='Inter 11'
+document-font-name='Inter 11'
+monospace-font-name='JetBrains Mono 10'
+color-scheme='prefer-dark'
+gtk-theme='Adwaita-dark'
+font-antialiasing='rgba'
+font-hinting='slight'
+EOC
+glib-compile-schemas /usr/share/glib-2.0/schemas
+for v in 3.0 4.0; do
+	install -d /etc/gtk-$v
+	printf '[Settings]\ngtk-font-name=Inter 11\ngtk-application-prefer-dark-theme=1\n' >/etc/gtk-$v/settings.ini
+done
+fc-list | grep -qi "Inter" && echo "Inter installed"
+
 say "Zurbax desktop (native: bar, launcher, setup; themes)"
 install -m 0755 $Z/desktop-out/usr/bin/zurbax-bar $Z/desktop-out/usr/bin/zurbax-dock $Z/desktop-out/usr/bin/zurbax-launchpad \
 	$Z/desktop-out/usr/bin/zurbax-desktop $Z/desktop-out/usr/bin/zurbax-launcher $Z/desktop-out/usr/bin/zurbax-setup /usr/bin/
@@ -121,6 +145,8 @@ cp -a $Z/edition-desktop/themes $Z/edition-desktop/templates /usr/share/zurbax/
 zurbax-theme --system zurbax
 ls /usr/share/zurbax/current
 install -D -m 0644 $Z/edition-desktop/sway/config /etc/zurbax/sway.conf
+install -m 0644 $Z/edition-desktop/sway/fx.conf /etc/zurbax/fx.conf
+printf 'include /etc/zurbax/sway.conf\ninclude /etc/zurbax/fx.conf\n' >/etc/zurbax/sway-fx.conf
 mkdir -p /etc/zurbax/sway.d
 install -D -m 0755 $D/zurbax-shell/files/zurbax-session /usr/bin/zurbax-session
 for f in $Z/edition-desktop/data/*.desktop; do install -D -m 0644 "$f" /usr/share/applications/; done
