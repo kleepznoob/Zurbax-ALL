@@ -106,6 +106,18 @@ static Item *item_new(const char *id, gboolean kept)
 		d = g_desktop_app_info_new(g[k]);
 	if (!d && g_str_has_suffix(id, ".desktop"))
 		d = g_desktop_app_info_new(id);
+	if (!d && it->command) {
+		/* whatever its file is called: the app that runs this program */
+		g_autofree char *prog = g_strndup(it->command, strcspn(it->command, " "));
+		GList *all = g_app_info_get_all();
+		for (GList *l = all; l && !d; l = l->next) {
+			const char *exe = g_app_info_get_executable(l->data);
+			g_autofree char *base = exe ? g_path_get_basename(exe) : NULL;
+			if (base && g_str_equal(base, prog) && G_IS_DESKTOP_APP_INFO(l->data))
+				d = g_object_ref(l->data);
+		}
+		g_list_free_full(all, g_object_unref);
+	}
 	if (d) {
 		it->app = G_APP_INFO(d);
 		if (!it->name)
