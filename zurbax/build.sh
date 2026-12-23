@@ -54,7 +54,7 @@ dnf5 -y install --setopt=install_weak_deps=False wayfire xorg-x11-server-Xwaylan
 # for zurbax-doctor: graphics card names and the Secure Boot key
 dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable pciutils mokutil
 wayfire --version
-sway --version
+rpm -q sway wayfire   # (sway itself can't run here: it has file capabilities)
 
 if [ "${NVIDIA:-0}" = 1 ]; then
 	say "NVIDIA driver (Universal Blue's signed akmods, their install steps)"
