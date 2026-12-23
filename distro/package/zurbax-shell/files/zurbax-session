@@ -4,7 +4,7 @@
 uid=$(id -u)
 export XDG_RUNTIME_DIR="/run/user/$uid"
 export XDG_SESSION_TYPE=wayland
-export XDG_CURRENT_DESKTOP=Zurbax:sway
+export XDG_CURRENT_DESKTOP=Wayfire:Zurbax
 export XDG_SESSION_DESKTOP=zurbax
 export MOZ_ENABLE_WAYLAND=1
 # On the Zurbax base seatd hands out the GPU; on systemd systems (gaming base)
@@ -20,7 +20,8 @@ export LANG="${LANG:-en_US.UTF-8}"
 cd "$HOME" || exit 1
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) export PATH="$HOME/.local/bin:$PATH" ;; esac
 # the native Zurbax desktop: write this user's theme files on the first login
-if command -v zurbax-theme >/dev/null && [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/current/gtk.css" ]; then
+if command -v zurbax-theme >/dev/null && { [ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/current/gtk.css" ] ||
+	[ ! -f "${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/current/wayfire.ini" ]; }; then
 	zurbax-theme apply || true
 fi
 mkdir -p "$HOME/.cache/zurbax"
@@ -58,21 +59,32 @@ fi
 LOG="$HOME/.cache/zurbax/session.log"
 # on systemd, sway's messages also go to the system journal (journalctl -t zurbax-session)
 JOURNAL=""; [ "$SYSTEMD" = 1 ] && command -v systemd-cat >/dev/null && JOURNAL="systemd-cat -t zurbax-session --level-prefix=false"
-echo "zurbax-session: starting sway (gpu: ${gpu:-none}, renderer: ${WLR_RENDERER:-gpu}, extra: ${SWAY_EXTRA:-none})" | tee "$LOG" | ${JOURNAL:-cat} >/dev/null
-# SwayFX (glass, shadows, rounded corners) needs the GPU; with software
-# rendering, Fedora's plain sway runs instead, without the effects
-SWAY=sway CONF=/etc/zurbax/sway.conf
-if [ -z "${WLR_RENDERER:-}" ] && [ -f /etc/zurbax/sway-fx.conf ]; then
-	CONF=/etc/zurbax/sway-fx.conf
-elif command -v sway-plain >/dev/null; then
-	SWAY=sway-plain
+echo "zurbax-session: starting (gpu: ${gpu:-none}, renderer: ${WLR_RENDERER:-gpu}, extra: ${SWAY_EXTRA:-none})" | tee "$LOG" | ${JOURNAL:-cat} >/dev/null
+# Wayfire: Zurbax's window system (floating windows with minimize,
+# maximize and close, animations, blur). It needs a GPU renderer; with
+# software rendering (no working GPU driver) plain sway runs instead.
+CFG="${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/current/wayfire.ini"
+[ -f "$CFG" ] || CFG=/usr/share/zurbax/current/wayfire.ini
+# the keyboard layout chosen at install
+if [ -z "${XKB_DEFAULT_LAYOUT:-}" ] && command -v localectl >/dev/null; then
+	kb=$(localectl status 2>/dev/null | sed -n 's/^ *X11 Layout: *//p')
+	[ -n "$kb" ] && export XKB_DEFAULT_LAYOUT="$kb"
 fi
-echo "zurbax-session: compositor $SWAY, config $CONF" | ${JOURNAL:-cat} >/dev/null
-if [ "$SYSTEMD" = 1 ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-	# the user's systemd bus already exists: portals, PipeWire and Flatpak live there
-	set -- $SWAY $SWAY_EXTRA -c $CONF
+# If Wayfire dies at the start, the next start (right away) uses sway on the
+# GPU; if that dies too, sway in software (see the end of this file).
+WF_FAILED="$XDG_RUNTIME_DIR/zurbax-wayfire-failed"
+if [ -z "${WLR_RENDERER:-}" ] && [ ! -e "$WF_FAILED" ] && command -v wayfire >/dev/null && [ -f "$CFG" ]; then
+	set -- wayfire -c "$CFG"
+	WM=wayfire
 else
-	set -- dbus-run-session -- $SWAY $SWAY_EXTRA -c $CONF
+	export XDG_CURRENT_DESKTOP=sway:Zurbax
+	set -- sway $SWAY_EXTRA -c /etc/zurbax/sway.conf
+	WM=sway
+fi
+echo "zurbax-session: window system $WM${WLR_RENDERER:+ ($WLR_RENDERER rendering)}" | tee -a "$LOG" | ${JOURNAL:-cat} >/dev/null
+if ! { [ "$SYSTEMD" = 1 ] && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; }; then
+	# no session bus yet (not systemd's): give the session one
+	set -- dbus-run-session -- "$@"
 fi
 if [ -n "$JOURNAL" ]; then
 	# keep sway's exit code: run it in the background, its output through tee to the journal
@@ -86,9 +98,15 @@ else
 	"$@" >>"$LOG" 2>&1
 	rc=$?
 fi
-[ "$JOURNAL" ] && echo "zurbax-session: sway exited with $rc" | $JOURNAL
-if [ $(( $(date +%s) - start )) -lt 15 ] && [ ! -e "$SW" ] && [ -z "$WLR_RENDERER" ]; then
-	touch "$SW"
-	exec "$0"   # try again right away with software rendering
+[ "$JOURNAL" ] && echo "zurbax-session: $WM exited with $rc" | $JOURNAL
+if [ $(( $(date +%s) - start )) -lt 15 ] && [ -z "$WLR_RENDERER" ]; then
+	if [ "$WM" = wayfire ]; then
+		touch "$WF_FAILED"
+		cp -f "$LOG" "$HOME/.cache/zurbax/wayfire-failed.log" 2>/dev/null
+		exec "$0"   # try again right away with sway
+	elif [ ! -e "$SW" ]; then
+		touch "$SW"
+		exec "$0"   # try again right away with software rendering
+	fi
 fi
 exit $rc

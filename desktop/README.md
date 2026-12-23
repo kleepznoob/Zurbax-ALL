@@ -15,7 +15,7 @@ programs, written in C with GTK 4 and gtk4-layer-shell.
 | `scripts/zurbax-agent` | AI coding agents per user: Claude Code, Codex, Gemini CLI, opencode, Ollama |
 | `scripts/zurbax-install-queue` | Installs what setup queued, with a notification for each |
 
-The compositor is SwayFX (sway with rounded corners, shadows and frosted glass; `sway/fx.conf`), with Fedora's plain sway as the fallback for software rendering. The interface font is Inter. Notifications, lock and idle are mako, swaylock and swayidle; the terminal is foot.
+The window system is Wayfire (`templates/wayfire.ini`, written per theme by `zurbax-theme`): floating windows with minimize, maximize and close buttons, open/close and minimize animations, frosted glass, an overview of all windows (Super+Tab) and of all Spaces (Super+S), and edge snapping. The bar and dock talk to it over its IPC socket (`common/wm.c`); with no working GPU driver the session runs Fedora's sway instead (`sway/config`), and `common/wm.c` speaks sway's IPC too. The interface font is Inter. Notifications, lock and idle are mako, swaylock and swayidle; the terminal is foot.
 
 ## Build
 

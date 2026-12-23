@@ -82,6 +82,18 @@ clean() {
 	if [ "${1:-}" = "--json" ]; then echo "{\"freed\": $freed}"; else echo "Freed $((freed/1048576)) MB."; fi
 }
 
+# Wayfire: this user's settings live in ~/.config/zurbax/wayfire-local.ini,
+# one block per setting; zurbax-theme adds them to Wayfire's file, which
+# Wayfire reads again by itself.
+wf_local() { # <setting> <ini text>
+	f="${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/wayfire-local.ini"
+	mkdir -p "${f%/*}"; touch "$f"
+	awk -v k="$1" '$0=="# zurbax: "k{skip=1;next} /^# zurbax: /{skip=0} !skip' "$f" >"$f.new"
+	printf '# zurbax: %s\n%s\n' "$1" "$2" >>"$f.new"
+	mv -f "$f.new" "$f"
+	zurbax-theme apply >/dev/null
+}
+
 brightness() {
 	local d; d=$(ls -d /sys/class/backlight/* 2>/dev/null | head -n1)
 	[ -n "$d" ] || die "this screen has no adjustable backlight"
@@ -128,10 +140,19 @@ case "${1:-help}" in
 	display)
 		[ "${2:-}" = scale ] && [ -n "${3:-}" ] || die "usage: zurbax display scale N"
 		[[ "$3" =~ ^[0-9]+(\.[0-9]+)?$ ]] || die "scale must be a number"
-		swaymsg output '*' scale "$3" >/dev/null && mkdir -p "$CFG" && echo "output * scale $3" > "$CFG/display" && echo "Scale set to $3" ;;
+		if [ -n "${WAYFIRE_SOCKET:-}" ]; then
+			wf_local display "$(for o in /sys/class/drm/card*-*; do [ "$(cat "$o/status" 2>/dev/null)" = connected ] &&
+				printf '[output:%s]\nscale = %s\n' "${o##*/card[0-9]-}" "$3"; done)" && echo "Scale set to $3"
+		else
+			swaymsg output '*' scale "$3" >/dev/null && mkdir -p "$CFG" && echo "output * scale $3" > "$CFG/display" && echo "Scale set to $3"
+		fi ;;
 	keyboard)
 		[[ "${2:-}" =~ ^[a-z]{2,3}$ ]] || die "usage: zurbax keyboard LAYOUT (e.g. us, de)"
-		swaymsg input type:keyboard xkb_layout "$2" >/dev/null && mkdir -p "$CFG" && printf 'input type:keyboard xkb_layout %s\n' "$2" > "$CFG/keyboard" && echo "Keyboard layout: $2" ;;
+		if [ -n "${WAYFIRE_SOCKET:-}" ]; then
+			wf_local keyboard "$(printf '[input]\nxkb_layout = %s\n' "$2")" && echo "Keyboard layout: $2"
+		else
+			swaymsg input type:keyboard xkb_layout "$2" >/dev/null && mkdir -p "$CFG" && printf 'input type:keyboard xkb_layout %s\n' "$2" > "$CFG/keyboard" && echo "Keyboard layout: $2"
+		fi ;;
 	notify) shift; [ $# -ge 1 ] || die "usage: zurbax notify TITLE [BODY]"; notify "$1" "${2:-}" ;;
 	restart-shell)
 		# the shell's Firefox writes its PID here; zurbax-shell-run starts it again

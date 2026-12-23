@@ -60,7 +60,10 @@ static void load_power(void)
 {
 	add("Lock", "Lock the screen", "system-lock-screen-symbolic", "swaylock -f", FALSE, "lock");
 	add("Suspend", "Sleep, keep everything open", "media-playback-pause-symbolic", "systemctl suspend", FALSE, "sleep");
-	add("Log out", "End the session", "system-log-out-symbolic", "swaymsg exit", FALSE, "logout exit");
+	add("Log out", "End the session", "system-log-out-symbolic", "zurbax-logout", FALSE, "logout exit");
+	add("Zurbax doctor", "Check graphics driver, sound, network and disk", "utilities-system-monitor-symbolic",
+	    "foot --title 'Zurbax doctor' sh -c 'zurbax-doctor; printf \"\\nPress Enter to close. \"; read x'", FALSE,
+	    "doctor drivers driver nvidia gpu graphics diagnostics problem help");
 	add("Restart", "Reboot the computer", "system-reboot-symbolic", "systemctl reboot", FALSE, "reboot");
 	add("Shut down", "Power off", "system-shutdown-symbolic", "systemctl poweroff", FALSE, "poweroff shutdown");
 }
@@ -81,15 +84,18 @@ static void load_themes(void)
 }
 
 static const char *const KEYS[][2] = {
-	{ "Super + Space", "Apps and commands" },     { "Super + Return", "Terminal" },
-	{ "Super + B", "Browser" },                   { "Super + C", "VS Code" },
-	{ "Super + E", "Files" },                     { "Super + N", "Neovim" },
-	{ "Super + A", "AI agent" },                  { "Super + T", "System monitor (btop)" },
-	{ "Super + W / Super + Q", "Close window" },  { "Super + F", "Full screen" },
-	{ "Super + V", "Float / tile window" },       { "Super + J", "Split the other way" },
-	{ "Super + arrows / H J K L", "Move focus" }, { "Super + Shift + arrows", "Move window" },
-	{ "Super + 1 … 9", "Go to workspace" },       { "Super + Shift + 1 … 9", "Send window to workspace" },
-	{ "Super + Tab", "Next workspace" },          { "Super + R", "Resize mode" },
+	{ "Super + Space", "Apps and commands" },     { "Super + G", "Launchpad" },
+	{ "Super + Return", "Terminal" },             { "Super + B", "Browser" },
+	{ "Super + C", "VS Code" },                   { "Super + E", "Files" },
+	{ "Super + N", "Neovim" },                    { "Super + A", "AI agent" },
+	{ "Super + T", "System monitor (btop)" },     { "Super + Q / Super + W", "Close window" },
+	{ "Super + M", "Minimize window" },           { "Super + F / F11", "Full screen" },
+	{ "Super + Left / Right", "Snap to half the screen" }, { "Super + Up / Down", "Maximize / restore" },
+	{ "Super + Tab", "All windows" },             { "Super + S", "All Spaces" },
+	{ "Alt + Tab", "Switch windows" },            { "Super + D", "Show the desktop" },
+	{ "Super + 1 … 5", "Go to Space" },           { "Super + Shift + 1 … 5", "Move window to Space" },
+	{ "Super + Ctrl + Left / Right", "Previous / next Space" }, { "Super + drag", "Move a window" },
+	{ "Super + right-drag", "Resize a window" },  { "Super + Shift + T", "Keep window on top" },
 	{ "Super + Ctrl + T", "Change theme" },       { "Super + K", "These shortcuts" },
 	{ "Super + Escape", "Lock, log out, restart, shut down" }, { "Super + Ctrl + L", "Lock" },
 	{ "Print", "Screenshot of a region" },        { "Shift + Print", "Screenshot of the screen" },

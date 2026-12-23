@@ -1,4 +1,5 @@
-# Zurbax OS desktop: sway, tiling, keyboard first.
+# Zurbax OS desktop, the fallback: sway, for computers without a working GPU
+# driver (Zurbax's own window system, Wayfire, needs one: wayfire.ini).
 # Bar, launcher and setup are Zurbax's own C programs; colours, wallpaper and
 # borders come from the theme (zurbax-theme, Super+Ctrl+T).
 set $mod Mod4
@@ -13,8 +14,7 @@ include /usr/share/zurbax/current/theme.sway
 include ~/.config/zurbax/current/*.sway
 
 # ---- look: tiles that float on the wallpaper, thin coloured borders, no
-# title bars; rounded corners, soft shadows and frosted glass come from
-# fx.conf (SwayFX; the plain fallback leaves them out)
+# title bars
 default_border pixel 2
 default_floating_border pixel 2
 gaps inner 10
@@ -164,3 +164,4 @@ exec zurbax-launcher --daemon
 exec sh -c 'for a in /usr/libexec/polkit-gnome-authentication-agent-1 /usr/libexec/lxqt-policykit-agent /usr/bin/lxpolkit; do [ -x "$a" ] && exec "$a"; done'
 exec swayidle -w timeout 300 'swaylock -f' timeout 600 'swaymsg "output * power off"' resume 'swaymsg "output * power on"' before-sleep 'swaylock -f'
 exec sh -c '[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/zurbax/setup-done" ] || zurbax-setup'
+exec zurbax-gpu-notice

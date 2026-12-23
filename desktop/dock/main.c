@@ -22,7 +22,8 @@ typedef struct {
 	char *command;  /* when there's no desktop file */
 	GAppInfo *app;
 	gboolean kept;
-	GArray *windows; /* sway con ids */
+	GArray *windows; /* window ids */
+	guint shown;     /* windows not minimized */
 	gboolean focused;
 } Item;
 
@@ -203,45 +204,36 @@ static char *desktop_id_for(const char *app_id, const char *title)
 	return found ? found : g_strdup_printf("window:%s", app_id);
 }
 
-static void collect(JsonObject *node)
+static gboolean ours(const char *app_id, const char *title)
 {
-	const char *type = json_object_get_string_member_with_default(node, "type", "");
-	if (g_str_equal(type, "con") || g_str_equal(type, "floating_con")) {
-		JsonNode *aid = json_object_get_member(node, "app_id");
-		const char *app_id = aid && !json_node_is_null(aid) ? json_node_get_string(aid) : NULL;
-		if (!app_id && json_object_has_member(node, "window_properties"))
-			app_id = json_object_get_string_member_with_default(
-				json_object_get_object_member(node, "window_properties"), "class", NULL);
-		JsonNode *nm = json_object_get_member(node, "name");
-		const char *title = nm && !json_node_is_null(nm) ? json_node_get_string(nm) : NULL;
-		gboolean is_window = app_id || json_object_has_member(node, "window_properties");
-		if (is_window && app_id && !g_str_has_prefix(app_id, "zurbax-dock") && !g_str_has_prefix(app_id, "zurbax-bar") &&
-		    !g_str_has_prefix(app_id, "zurbax-desktop") && !g_str_has_prefix(app_id, "zurbax-launcher") &&
-		    !g_str_has_prefix(app_id, "zurbax-launchpad") && !(title && g_str_has_prefix(title, "zurbax-"))) {
-			g_autofree char *id = desktop_id_for(app_id, title);
-			Item *it = find_item(id);
-			if (!it) {
-				it = item_new(id, FALSE);
-				if (g_str_has_prefix(id, "window:")) {
-					g_free(it->name);
-					it->name = g_strdup(title && *title ? title : app_id);
-					it->icon = g_strdup("application-x-executable-symbolic");
-				}
-				g_ptr_array_add(items, it);
-			}
-			gint64 con = json_object_get_int_member(node, "id");
-			g_array_append_val(it->windows, con);
-			if (json_object_get_boolean_member_with_default(node, "focused", FALSE)) {
-				it->focused = TRUE;
-				focused_con = con;
-			}
+	static const char *const OURS[] = { "zurbax-dock", "zurbax-bar", "zurbax-desktop", "zurbax-launcher", "zurbax-launchpad", NULL };
+	for (int i = 0; OURS[i]; i++)
+		if (g_str_has_prefix(app_id, OURS[i]))
+			return TRUE;
+	return title && g_str_has_prefix(title, "zurbax-");
+}
+
+static void collect(ZxWindow *w)
+{
+	if (!w->app_id || ours(w->app_id, w->title))
+		return;
+	g_autofree char *id = desktop_id_for(w->app_id, w->title);
+	Item *it = find_item(id);
+	if (!it) {
+		it = item_new(id, FALSE);
+		if (g_str_has_prefix(id, "window:")) {
+			g_free(it->name);
+			it->name = g_strdup(w->title && *w->title ? w->title : w->app_id);
+			it->icon = g_strdup("application-x-executable-symbolic");
 		}
+		g_ptr_array_add(items, it);
 	}
-	const char *kids[] = { "nodes", "floating_nodes" };
-	for (guint k = 0; k < 2; k++) {
-		JsonArray *a = json_object_has_member(node, kids[k]) ? json_object_get_array_member(node, kids[k]) : NULL;
-		for (guint i = 0; a && i < json_array_get_length(a); i++)
-			collect(json_array_get_object_element(a, i));
+	g_array_append_val(it->windows, w->id);
+	if (!w->minimized)
+		it->shown++;
+	if (w->focused && !w->minimized) {
+		it->focused = TRUE;
+		focused_con = w->id;
 	}
 }
 
@@ -253,15 +245,12 @@ static void read_windows(void)
 		Item *it = g_ptr_array_index(items, i);
 		g_array_set_size(it->windows, 0);
 		it->focused = FALSE;
+		it->shown = 0;
 	}
 	focused_con = -1;
-	gsize len = 0;
-	g_autofree char *tree = zx_sway_request(ZX_IPC_GET_TREE, "", &len);
-	if (tree) {
-		g_autoptr(JsonParser) p = json_parser_new();
-		if (json_parser_load_from_data(p, tree, (gssize)len, NULL) && JSON_NODE_HOLDS_OBJECT(json_parser_get_root(p)))
-			collect(json_node_get_object(json_parser_get_root(p)));
-	}
+	g_autoptr(GPtrArray) wins = zx_wm_windows();
+	for (guint i = 0; i < wins->len; i++)
+		collect(g_ptr_array_index(wins, i));
 	/* closed apps that aren't kept leave the dock */
 	for (guint i = items->len; i-- > 0;) {
 		Item *it = g_ptr_array_index(items, i);
@@ -278,10 +267,10 @@ static gboolean refresh(gpointer d)
 	return G_SOURCE_REMOVE;
 }
 
-static void on_sway_event(guint32 type, const char *json, gpointer data)
+static void on_wm_changed(gpointer data)
 {
 	if (!refresh_id)
-		refresh_id = g_timeout_add(60, refresh, NULL);
+		refresh_id = g_timeout_add(40, refresh, NULL);
 }
 
 /* -------------------------------------------------------------- actions */
@@ -310,8 +299,7 @@ static void activate_item(Item *it)
 	for (guint i = 0; it->focused && i < it->windows->len; i++)
 		if (g_array_index(it->windows, gint64, i) == focused_con)
 			next = (i + 1) % it->windows->len;
-	g_autofree char *cmd = g_strdup_printf("[con_id=%" G_GINT64_FORMAT "] focus", g_array_index(it->windows, gint64, next));
-	zx_sway_command(cmd);
+	zx_wm_focus(g_array_index(it->windows, gint64, next)); /* restores it if minimized */
 }
 
 static Item *item_of(GtkWidget *w)
@@ -428,7 +416,7 @@ static GtkWidget *row_with(GtkWidget *icon, const char *state)
 static GtkWidget *tile(Item *it)
 {
 	GtkWidget *t = icon_for(it);
-	GtkWidget *row = row_with(t, it->focused ? "focused" : it->windows->len ? "open" : NULL);
+	GtkWidget *row = row_with(t, it->focused ? "focused" : it->shown ? "open" : it->windows->len ? "minimized" : NULL);
 	gtk_widget_set_tooltip_text(t, it->name);
 	g_object_set_data_full(G_OBJECT(t), "item", g_strdup(it->id), g_free);
 	GtkGesture *left = gtk_gesture_click_new();
@@ -542,7 +530,7 @@ static void activate(GtkApplication *app, gpointer data)
 		dock_new(app, m);
 	}
 	refresh(NULL);
-	zx_sway_subscribe("[\"window\",\"workspace\"]", on_sway_event, NULL);
+	zx_wm_watch(on_wm_changed, NULL);
 	g_printerr("zurbax-dock: ready (%u monitor%s)\n", docks->len, docks->len == 1 ? "" : "s");
 }
 

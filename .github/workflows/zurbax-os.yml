@@ -109,7 +109,7 @@ jobs:
       - name: Check the image
         run: |
           r() { sudo podman run --rm --entrypoint /bin/sh "$IMAGE" -c "$1"; }
-          r 'sway --version; sway-plain --version; ls /etc/zurbax/fx.conf /etc/zurbax/sway-fx.conf; ls /usr/share/applications | grep -i -E "code|firefox|foot|nautilus"; fc-list | grep -c -i "/inter"; foot --version | head -1; firefox --version; code --version | head -1; gh --version | head -1; nvim --version | head -1'
+          r 'wayfire --version; sway --version; ls /usr/share/zurbax/current/wayfire.ini; ls /usr/share/applications | grep -i -E "code|firefox|foot|nautilus"; fc-list | grep -c -i "/inter"; foot --version | head -1; firefox --version; code --version | head -1; gh --version | head -1; nvim --version | head -1'
           r 'for b in zurbax-bar zurbax-dock zurbax-launchpad zurbax-desktop zurbax-launcher zurbax-setup zurbax-theme zurbax-agent mako swaylock swaybg; do command -v $b >/dev/null || { echo "missing: $b"; exit 1; }; done; test -x /usr/libexec/zurbax/zurbax-installer || { echo "missing: zurbax-installer"; exit 1; }; ldd /usr/bin/zurbax-bar | grep -E "layer-shell|not found"; ls /usr/share/zurbax/current; echo desktop ok'
           r 'gcc --version | head -1; clang --version | head -1; node --version; go version; cargo --version; podman --version; distrobox --version'
           r 'ls /usr/share/wayland-sessions /usr/share/xsessions 2>/dev/null; grep -E "^(NAME|PRETTY_NAME|ID)=" /usr/lib/os-release'
@@ -117,6 +117,9 @@ jobs:
           r 'rpm -q kernel-core greetd; ls /usr/lib/modules; ls /etc/pki/akmods/certs/ 2>/dev/null'
           r 'rpm -q plymouth plymouth-plugin-script bootupd || true; cat /etc/plymouth/plymouthd.conf; ls /usr/lib/bootupd/grub2-static/configs.d 2>&1; ls /usr/lib/bootc/kargs.d; lsinitrd /usr/lib/modules/*/initramfs.img 2>/dev/null | grep -c plymouth/themes/zurbax || true'
           if [ "${{ matrix.nvidia }}" = 1 ]; then r 'rpm -q kmod-nvidia nvidia-driver && modinfo -k "$(ls /usr/lib/modules)" nvidia | grep -E "^(version|signer|sig_key)"'; fi
+          # the window system's plugins, and the fallback driver for NVIDIA cards the NVIDIA driver can't take
+          r 'ls /usr/lib64/wayfire | tr "\n" " "; echo; for p in decoration animate blur wobbly scale expo vswitch grid wm-actions ipc ipc-rules command autostart; do test -e /usr/lib64/wayfire/lib$p.so || { echo "missing wayfire plugin: $p"; exit 1; }; done; echo wayfire plugins ok'
+          r 'systemctl is-enabled zurbax-gpu-check.service; k=$(ls /usr/lib/modules | head -1); modinfo -k "$k" -n nouveau || echo "NO NOUVEAU MODULE"; ls /usr/lib64/dri/ | grep -E "nouveau|swrast|zink" | tr "\n" " "; echo; grep -rn nouveau /usr/lib/modprobe.d /etc/modprobe.d 2>/dev/null; cat /usr/lib/bootc/kargs.d/*.toml; test -x /usr/bin/zurbax-doctor && test -x /usr/bin/zurbax-gpu-notice && echo doctor ok' 
       - name: Disk image settings
         if: contains(github.event.head_commit.message, '[iso]') || contains(github.event.head_commit.message, '[vm]')
         run: |
@@ -124,6 +127,8 @@ jobs:
           # test disk images get a login (user zurbax, password zurbax); the
           # installer ISO asks for your own account instead
           cat > config-vm.toml <<'EOF'
+          [customizations.kernel]
+          append = "console=tty0 console=ttyS0,115200 systemd.journald.forward_to_console=1"
           [[customizations.user]]
           name = "zurbax"
           password = "zurbax"
@@ -188,12 +193,18 @@ jobs:
           if a[0] == "shot": shot(a[1])
           elif a[0] == "key": key(*a[1:])
           PY
-          t=0; for at in 45 90 150 240; do sleep $((at - t)); t=$at; python3 qmp.py shot "boot-$at"; done
-          # Ctrl+Alt+T: the terminal; then Super+E: Files; then Firefox through Super (launcher)
-          python3 qmp.py key ctrl alt t; sleep 20; python3 qmp.py shot terminal
-          python3 qmp.py key meta_l; sleep 8; python3 qmp.py shot launcher
-          python3 qmp.py key esc; python3 qmp.py key meta_l e; sleep 12; python3 qmp.py shot files
-          tail -c 6000 serial.log > shots/serial-tail.txt || true
+          t=0; for at in 45 90 150; do sleep $((at - t)); t=$at; python3 qmp.py shot "boot-$at"; done
+          # Wayfire: a terminal (its title bar, minimize/maximize/close), the
+          # overview of all windows, Files (its own buttons), a window minimized
+          # into the dock, the launcher
+          python3 qmp.py key meta_l ret; sleep 12; python3 qmp.py shot terminal
+          python3 qmp.py key meta_l tab; sleep 4; python3 qmp.py shot overview
+          python3 qmp.py key esc; sleep 2; python3 qmp.py key meta_l e; sleep 14; python3 qmp.py shot files
+          python3 qmp.py key meta_l m; sleep 3; python3 qmp.py shot minimized
+          python3 qmp.py key meta_l spc; sleep 5; python3 qmp.py shot launcher
+          python3 qmp.py key esc
+          tail -c 60000 serial.log > shots/serial-tail.txt || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' serial.log | grep -a -E "zurbax-session|wayfire|zurbax-bar|zurbax-dock|EE|Error" | tail -60 || true
           ls -l shots
       - uses: actions/upload-artifact@v4
         if: contains(github.event.head_commit.message, '[vm]')
@@ -284,6 +295,16 @@ jobs:
           f.write(json.dumps({"execute": "screendump", "arguments": {"filename": "/tmp/s.ppm"}}) + "\n"); f.flush(); f.readline()
           time.sleep(1); Image.open("/tmp/s.ppm").save("shots/" + sys.argv[1] + ".png")
           PY
+          cat > qmpkey.py <<'PY'
+          import json, socket, sys, time
+          def q(cmd, **a):
+              s = socket.socket(socket.AF_UNIX); s.connect("qmp.sock"); f = s.makefile("rw")
+              f.readline(); f.write(json.dumps({"execute": "qmp_capabilities"}) + "\n"); f.flush(); f.readline()
+              f.write(json.dumps({"execute": cmd, "arguments": a}) + "\n"); f.flush(); f.readline(); s.close()
+          ev = [{"type": "qcode", "data": k} for k in sys.argv[1:]]
+          q("input-send-event", events=[{"type": "key", "data": {"down": True, "key": k}} for k in ev]); time.sleep(.1)
+          q("input-send-event", events=[{"type": "key", "data": {"down": False, "key": k}} for k in reversed(ev)])
+          PY
           echo "== installing from a USB stick (up to 45 min; stops early if the installer reports an error)"
           qemu-system-x86_64 -accel kvm -cpu host -m 6144 -smp 4 $fw -no-reboot \
             -drive file=it/disk.qcow2,if=virtio -drive file=it/test.iso,format=raw,if=none,id=stick \
@@ -321,10 +342,17 @@ jobs:
           # graphical desktop (a text login means the desktop didn't start)
           sleep 150; python3 qmp.py installed-desktop
           colours=$(python3 -c "from PIL import Image; print(len(Image.open('shots/installed-desktop.png').convert('RGB').getcolors(1 << 24) or []))")
+          # windows: a terminal (title bar with minimize / maximize / close), the
+          # overview of all windows, then the terminal minimized into the dock
+          python3 qmpkey.py meta_l ret; sleep 10; python3 qmp.py installed-window
+          python3 qmpkey.py meta_l tab; sleep 4; python3 qmp.py installed-overview
+          python3 qmpkey.py esc; sleep 2; python3 qmpkey.py meta_l m; sleep 3; python3 qmp.py installed-minimized
+          echo "WINDOW SYSTEM: $(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -o 'zurbax-session: window system.*' | tail -1)"
+          echo "GPU CHECK: $(sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -o 'zurbax-gpu: .*' | tail -2 | tr '\n' ' ')"
           echo "colours on screen: $colours"
           tail -c 60000 it/boot.log > shots/boot-log-tail.txt
           echo "== desktop session messages"
-          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -i -E 'zurbax-session|zurbax-bar|zurbax-setup|greetd|sway|zurbax-autologin|pam_' | tail -60 || true
+          sed 's/\x1b\[[0-9;]*[A-Za-z]//g' it/boot.log | grep -a -i -E 'zurbax-session|zurbax-bar|zurbax-dock|zurbax-setup|zurbax-gpu|greetd|sway|wayfire|zurbax-autologin|pam_' | tail -80 || true
           grep -q -a 'zurbax-bar: ready' it/boot.log || { echo "the Zurbax bar did not start"; exit 1; }
           [ "$colours" -gt 150 ] || { echo "the installed system did not start the Zurbax desktop"; exit 1; }
           echo "install and first boot OK"

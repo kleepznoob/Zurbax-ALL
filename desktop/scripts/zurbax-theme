@@ -21,9 +21,14 @@ render() { # <theme> <outdir>
 		printf 's|@%s@|%s|g\ns|@%s-@|%s|g\n' "$k" "$v" "$k" "${v#\#}"
 	done >"$script"
 	printf 's|@wallpaper@|%s|g\n' "$SYS/themes/$1/wallpaper.png" >>"$script"
-	for t in "$SYS"/templates/*; do
-		sed -f "$script" "$t" >"$2/.$(basename "$t").new"
-		mv -f "$2/.$(basename "$t").new" "$2/$(basename "$t")"
+	for tpl in "$SYS"/templates/*; do
+		sed -f "$script" "$tpl" >"$2/.$(basename "$tpl").new"
+		# this user's own Wayfire settings (display scale, keyboard...) come last
+		if [ "$(basename "$tpl")" = wayfire.ini ] && [ -f "$CFG/zurbax/wayfire-local.ini" ]; then
+			printf '\n# from %s\n' "$CFG/zurbax/wayfire-local.ini" >>"$2/.wayfire.ini.new"
+			cat "$CFG/zurbax/wayfire-local.ini" >>"$2/.wayfire.ini.new"
+		fi
+		mv -f "$2/.$(basename "$tpl").new" "$2/$(basename "$tpl")"
 	done
 	rm -f "$script"
 	echo "$1" >"$2/name"
@@ -41,7 +46,7 @@ link_apps() { # point foot, mako and swaylock at the rendered files
 	cp -f "$out/swaylock" "$CFG/swaylock/config"
 }
 
-reload() {
+reload() { # Wayfire reads its file again by itself when it changes
 	[ -n "${SWAYSOCK:-}" ] && swaymsg reload >/dev/null 2>&1 || true
 	command -v makoctl >/dev/null && makoctl reload >/dev/null 2>&1 || true
 }

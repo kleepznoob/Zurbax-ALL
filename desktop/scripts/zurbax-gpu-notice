@@ -1,0 +1,39 @@
+#!/bin/sh
+# zurbax-gpu-notice: at login, says so when the graphics driver isn't the
+# right one (see zurbax-gpu-check), with a click to fix or explain it.
+problem=$(cat /run/zurbax/gpu-problem 2>/dev/null)
+driver=$(cat /run/zurbax/gpu-driver 2>/dev/null)
+sw="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zurbax-software-render"
+seen="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zurbax-gpu-notice-shown"
+[ -e "$seen" ] && exit 0
+case "$problem" in
+	secureboot)
+		title="The NVIDIA driver is off"
+		body="Secure Boot blocks it until the Zurbax key is enrolled. Click to fix it (one restart)."
+		fix="zurbax-doctor --enroll-key" ;;
+	unsupported)
+		title="Using the open-source NVIDIA driver"
+		body="This card is older than NVIDIA's open driver supports, so Zurbax uses nouveau. Games run slower."
+		fix="" ;;
+	failed)
+		title="The NVIDIA driver didn't start"
+		body="The open-source driver runs the card for now. Click for details."
+		fix="zurbax-doctor" ;;
+	*)
+		if [ "$driver" = none ] || [ -e "$sw" ]; then
+			title="No graphics driver"
+			body="The desktop draws in software and may feel slow. Click for details."
+			fix="zurbax-doctor"
+		else
+			exit 0
+		fi ;;
+esac
+touch "$seen"
+sleep 4 # let the notification daemon start
+if [ -z "$fix" ]; then
+	notify-send -a Zurbax -i video-display "$title" "$body"
+	exit 0
+fi
+act=$(notify-send -a Zurbax -u critical -i dialog-warning --action=default="Fix" "$title" "$body" 2>/dev/null)
+[ "$act" = default ] || exit 0
+exec foot --title "Zurbax doctor" sh -c "$fix; printf '\nPress Enter to close. '; read x"

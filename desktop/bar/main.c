@@ -73,89 +73,37 @@ static void clear_box(GtkWidget *box)
 
 /* -------------------------------------------------------- workspaces */
 
-static void ws_clicked(GtkButton *b, gpointer data)
+static void ws_clicked(GtkButton *b, gpointer output)
 {
-	(void)data;
-	const char *name = g_object_get_data(G_OBJECT(b), "ws");
-	g_autofree char *q = g_strdup_printf("workspace number %s", name);
-	zx_sway_command(q);
+	int index = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "ws"));
+	zx_wm_set_space(output, index);
 }
 
-typedef struct {
-	char name[32];
-	int num;
-	gboolean exists, focused, visible, urgent;
-} Ws;
-
-static gint ws_cmp(gconstpointer a, gconstpointer b)
-{
-	const Ws *x = a, *y = b;
-	return x->num - y->num;
-}
-
-/* Workspaces 1-5 always show (like Omarchy); others appear while they exist.
- * The current one is bright, ones with windows normal, empty ones dim. */
+/* The Spaces as dots: the current one a red pill, ones with windows bright,
+ * empty ones faint. */
 static void refresh_workspaces(void)
 {
-	gsize len = 0;
-	g_autofree char *json = zx_sway_request(ZX_IPC_GET_WORKSPACES, "", &len);
-	if (!json)
-		return;
-	g_autoptr(JsonParser) p = json_parser_new();
-	if (!json_parser_load_from_data(p, json, (gssize)len, NULL) || !JSON_NODE_HOLDS_ARRAY(json_parser_get_root(p)))
-		return;
-	JsonArray *arr = json_node_get_array(json_parser_get_root(p));
-
 	for (guint b = 0; b < bars->len; b++) {
 		Bar *bar = g_ptr_array_index(bars, b);
-		g_autoptr(GArray) ws = g_array_new(FALSE, TRUE, sizeof(Ws));
-		for (int n = 1; n <= PERSISTENT_WORKSPACES; n++) {
-			Ws w = { .num = n };
-			g_snprintf(w.name, sizeof w.name, "%d", n);
-			g_array_append_val(ws, w);
-		}
-		for (guint i = 0; i < json_array_get_length(arr); i++) {
-			JsonObject *o = json_array_get_object_element(arr, i);
-			const char *output = json_object_get_string_member_with_default(o, "output", "");
-			gboolean here = !bar->output || !*bar->output || g_strcmp0(output, bar->output) == 0;
-			int num = (int)json_object_get_int_member_with_default(o, "num", -1);
-			Ws *w = NULL;
-			for (guint k = 0; k < ws->len; k++)
-				if (g_array_index(ws, Ws, k).num == num)
-					w = &g_array_index(ws, Ws, k);
-			if (!w) {
-				if (!here || num < 1)
-					continue; /* other monitors' extra workspaces stay on their bar */
-				Ws nw = { .num = num };
-				g_snprintf(nw.name, sizeof nw.name, "%d", num);
-				g_array_append_val(ws, nw);
-				w = &g_array_index(ws, Ws, ws->len - 1);
-			}
-			w->exists = TRUE;
-			if (here) {
-				w->focused = json_object_get_boolean_member_with_default(o, "focused", FALSE);
-				w->visible = json_object_get_boolean_member_with_default(o, "visible", FALSE);
-			}
-			w->urgent = json_object_get_boolean_member_with_default(o, "urgent", FALSE);
-		}
-		g_array_sort(ws, ws_cmp);
+		ZxSpaces sp;
+		if (!zx_wm_spaces(bar->output, &sp))
+			continue;
 		clear_box(bar->workspaces);
-		for (guint k = 0; k < ws->len; k++) {
-			Ws *w = &g_array_index(ws, Ws, k);
+		for (int k = 0; k < sp.count; k++) {
 			GtkWidget *btn = gtk_button_new();
 			GtkWidget *dot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
 			gtk_widget_add_css_class(dot, "dot");
 			gtk_widget_set_valign(dot, GTK_ALIGN_CENTER);
 			gtk_button_set_child(GTK_BUTTON(btn), dot);
-			g_autofree char *tip = g_strdup_printf("Space %s", w->name);
+			g_autofree char *tip = g_strdup_printf("Space %d", k + 1);
 			gtk_widget_set_tooltip_text(btn, tip);
 			gtk_widget_add_css_class(btn, "ws");
 			gtk_widget_set_focus_on_click(btn, FALSE);
-			gtk_widget_add_css_class(btn, w->focused ? "focused" : w->visible ? "visible" : w->exists ? "occupied" : "empty");
-			if (w->urgent)
+			gtk_widget_add_css_class(btn, k == sp.current ? "focused" : sp.occupied[k] ? "occupied" : "empty");
+			if (sp.urgent[k])
 				gtk_widget_add_css_class(btn, "urgent");
-			g_object_set_data_full(G_OBJECT(btn), "ws", g_strdup(w->name), g_free);
-			g_signal_connect(btn, "clicked", G_CALLBACK(ws_clicked), NULL);
+			g_object_set_data(G_OBJECT(btn), "ws", GINT_TO_POINTER(k));
+			g_signal_connect(btn, "clicked", G_CALLBACK(ws_clicked), bar->output);
 			gtk_box_append(GTK_BOX(bar->workspaces), btn);
 		}
 	}
@@ -198,53 +146,24 @@ static char *app_name(const char *app_id, const char *title)
 	return g_steal_pointer(&base);
 }
 
-static JsonObject *find_focused(JsonObject *node)
-{
-	if (json_object_get_boolean_member_with_default(node, "focused", FALSE))
-		return node;
-	const char *kids[] = { "nodes", "floating_nodes" };
-	for (guint k = 0; k < 2; k++) {
-		JsonArray *a = json_object_has_member(node, kids[k]) ? json_object_get_array_member(node, kids[k]) : NULL;
-		for (guint i = 0; a && i < json_array_get_length(a); i++) {
-			JsonObject *f = find_focused(json_array_get_object_element(a, i));
-			if (f)
-				return f;
-		}
-	}
-	return NULL;
-}
-
 static void refresh_app(void)
 {
-	gsize len = 0;
-	g_autofree char *json = zx_sway_request(ZX_IPC_GET_TREE, "", &len);
+	g_autoptr(GPtrArray) wins = zx_wm_windows();
 	g_autofree char *name = NULL;
-	if (json) {
-		g_autoptr(JsonParser) p = json_parser_new();
-		if (json_parser_load_from_data(p, json, (gssize)len, NULL) && JSON_NODE_HOLDS_OBJECT(json_parser_get_root(p))) {
-			JsonObject *f = find_focused(json_node_get_object(json_parser_get_root(p)));
-			const char *type = f ? json_object_get_string_member_with_default(f, "type", "") : "";
-			if (f && (g_str_equal(type, "con") || g_str_equal(type, "floating_con"))) {
-				JsonNode *aid = json_object_get_member(f, "app_id");
-				const char *app_id = aid && !json_node_is_null(aid) ? json_node_get_string(aid) : NULL;
-				if (!app_id && json_object_has_member(f, "window_properties"))
-					app_id = json_object_get_string_member_with_default(json_object_get_object_member(f, "window_properties"), "class", NULL);
-				JsonNode *nm = json_object_get_member(f, "name");
-				name = app_name(app_id, nm && !json_node_is_null(nm) ? json_node_get_string(nm) : NULL);
-			}
-		}
+	for (guint i = 0; i < wins->len && !name; i++) {
+		ZxWindow *w = g_ptr_array_index(wins, i);
+		if (w->focused && !w->minimized)
+			name = app_name(w->app_id, w->title);
 	}
 	for (guint b = 0; b < bars->len; b++)
 		gtk_label_set_text(GTK_LABEL(((Bar *)g_ptr_array_index(bars, b))->app), name ? name : "Zurbax");
 }
 
-static void on_sway_event(guint32 type, const char *json, gpointer data)
+static void on_wm_changed(gpointer data)
 {
-	(void)json; (void)data;
-	if (type == ZX_EVENT_WORKSPACE || type == ZX_EVENT_WINDOW) {
-		refresh_workspaces();
-		refresh_app();
-	}
+	(void)data;
+	refresh_workspaces();
+	refresh_app();
 }
 
 /* ----------------------------------------------------- clock and stats */
@@ -867,7 +786,7 @@ static void activate(GtkApplication *app, gpointer data)
 	g_timeout_add_seconds(5, tick_stats, NULL);
 	g_timeout_add_seconds(5, tick_net, NULL);
 	g_timeout_add_seconds(2, tick_vol, NULL);
-	zx_sway_subscribe("[\"workspace\",\"window\"]", on_sway_event, NULL);
+	zx_wm_watch(on_wm_changed, NULL);
 	/* ZURBAX_BAR_OPEN=menu|cc opens one at start (for screenshots) */
 	const char *open = g_getenv("ZURBAX_BAR_OPEN");
 	if (open && bars->len)

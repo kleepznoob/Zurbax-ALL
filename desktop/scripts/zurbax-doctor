@@ -1,0 +1,126 @@
+#!/bin/sh
+# zurbax-doctor: what's working on this computer, and what isn't.
+#   zurbax-doctor               the report
+#   zurbax-doctor --save        the report, also into ~/zurbax-doctor.txt
+#   zurbax-doctor --enroll-key  let the NVIDIA driver run with Secure Boot
+#                               (asks for your password; finish on the next restart)
+set -u
+KEYS=$(ls /etc/pki/akmods/certs/*.der 2>/dev/null)
+PW=universalblue
+
+if [ -t 1 ]; then B=$(printf '\033[1m'); R=$(printf '\033[31m'); G=$(printf '\033[32m'); Y=$(printf '\033[33m'); N=$(printf '\033[0m')
+else B=; R=; G=; Y=; N=; fi
+ok() { printf '  %s✓%s %s\n' "$G" "$N" "$*"; }
+bad() { printf '  %s✗%s %s\n' "$R" "$N" "$*"; }
+warn() { printf '  %s!%s %s\n' "$Y" "$N" "$*"; }
+info() { printf '    %s\n' "$*"; }
+head1() { printf '\n%s%s%s\n' "$B" "$*" "$N"; }
+
+enroll_key() {
+	[ -d /sys/firmware/efi ] || { echo "This computer doesn't start in UEFI mode: Secure Boot doesn't apply."; exit 0; }
+	[ -n "$KEYS" ] || { echo "No Zurbax key on this system (no NVIDIA driver installed?)."; exit 1; }
+	command -v mokutil >/dev/null || { echo "mokutil is missing."; exit 1; }
+	for k in $KEYS; do
+		if mokutil --test-key "$k" 2>&1 | grep -q "already enrolled"; then
+			echo "The Zurbax key is already enrolled."
+			continue
+		fi
+		echo "Adding the Zurbax key (asks for your password)…"
+		sudo mokutil --timeout -1 >/dev/null 2>&1 || true
+		printf '%s\n%s\n' "$PW" "$PW" | sudo mokutil --import "$k" || { echo "Couldn't add the key."; exit 1; }
+	done
+	cat <<EOF
+
+Done. Now restart. A blue screen appears before Zurbax starts:
+  1. choose "Enroll MOK"
+  2. choose "Continue", then "Yes"
+  3. type the password: $PW
+  4. choose "Reboot"
+The NVIDIA driver then runs with Secure Boot on.
+EOF
+	exit 0
+}
+
+report() {
+	printf '%sZurbax doctor%s   %s, %s\n' "$B" "$N" "$(hostname 2>/dev/null)" "$(date '+%Y-%m-%d %H:%M')"
+	. /etc/os-release 2>/dev/null; info "${PRETTY_NAME:-} · kernel $(uname -r)"
+
+	head1 "Graphics"
+	for d in /sys/bus/pci/devices/*; do
+		case "$(cat "$d/class" 2>/dev/null)" in 0x03*) ;; *) continue ;; esac
+		name=""
+		command -v lspci >/dev/null && name=$(lspci -s "${d##*/}" 2>/dev/null | sed 's/^[^:]*: //; s/^[^:]*: //')
+		drv=$(basename "$(readlink "$d/driver" 2>/dev/null)" 2>/dev/null)
+		vendor=$(cat "$d/vendor")
+		[ -n "$name" ] || name="$vendor:$(cat "$d/device")"
+		if [ -n "$drv" ]; then ok "$name — driver: $drv"; else bad "$name — no driver"; fi
+	done
+	problem=$(cat /run/zurbax/gpu-problem 2>/dev/null || true)
+	case "$problem" in
+		secureboot)
+			bad "The NVIDIA driver is blocked by Secure Boot: the Zurbax key isn't enrolled."
+			info "Fix: zurbax-doctor --enroll-key, then restart and choose \"Enroll MOK\"."
+			info "(Until then the open-source driver, nouveau, runs the card: slower.)" ;;
+		unsupported)
+			warn "This NVIDIA card is older than NVIDIA's open driver supports (it needs a"
+			info "GTX 16 / RTX 20 series or newer), so the open-source driver (nouveau) runs it."
+			info "The desktop works; demanding games run slower." ;;
+		failed)
+			bad "The NVIDIA driver didn't start (reason unknown); nouveau runs the card."
+			info "Its messages: journalctl -k -b | grep -i -E 'nvidia|nvrm'" ;;
+	esac
+	if [ -e /proc/driver/nvidia/version ]; then
+		ok "NVIDIA driver $(sed -n 's/.*Kernel Module *\([0-9.]*\).*/\1/p' /proc/driver/nvidia/version | head -1)"
+	fi
+	if [ -d /sys/firmware/efi ] && command -v mokutil >/dev/null; then
+		sb=$(mokutil --sb-state 2>/dev/null | head -1)
+		info "Secure Boot: ${sb:-unknown}"
+		for k in $KEYS; do
+			if mokutil --test-key "$k" 2>&1 | grep -q "already enrolled"; then ok "Zurbax key enrolled"
+			elif mokutil --list-new 2>/dev/null | grep -q .; then warn "Zurbax key waiting: restart and choose \"Enroll MOK\" (password $PW)"
+			else case "$sb" in *enabled*) bad "Zurbax key not enrolled (zurbax-doctor --enroll-key)" ;; *) info "Zurbax key not enrolled (only needed with Secure Boot on)" ;; esac
+			fi
+		done
+	fi
+	log="$HOME/.cache/zurbax/session.log"
+	if [ -n "${WAYFIRE_SOCKET:-}" ]; then ok "Window system: Wayfire"
+	elif [ -n "${SWAYSOCK:-}" ]; then warn "Window system: sway (the fallback: plain windows, no effects)"
+	fi
+	[ -f "$HOME/.cache/zurbax/wayfire-failed.log" ] && [ -e "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zurbax-wayfire-failed" ] &&
+		bad "Wayfire crashed at the start of this session (its log: ~/.cache/zurbax/wayfire-failed.log)"
+	if [ -f "$log" ]; then
+		r=$(sed -n 's/.*renderer: \([a-z0-9]*\).*/\1/p' "$log" | tail -1)
+		case "$r" in gpu|"") ;; *) bad "Drawing in software ($r): no working GPU driver — the desktop is slow" ;; esac
+	fi
+	[ -e "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/zurbax-software-render" ] && bad "The window system crashed at the start of this session and restarted in software mode (log: $log)"
+
+	head1 "Sound"
+	if command -v wpctl >/dev/null && wpctl status >/dev/null 2>&1; then
+		sink=$(wpctl inspect @DEFAULT_AUDIO_SINK@ 2>/dev/null | sed -n 's/.*node.description = "\(.*\)"/\1/p' | head -1)
+		if [ -n "$sink" ]; then
+			vol=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ 2>/dev/null)
+			ok "Output: $sink ($vol)"
+		else bad "No sound output found"; fi
+	else bad "The sound service (PipeWire) isn't running"; fi
+
+	head1 "Network"
+	if command -v nmcli >/dev/null; then
+		st=$(nmcli -t -f STATE,CONNECTIVITY general 2>/dev/null)
+		case "$st" in connected:full) ok "Online ($(nmcli -t -f NAME connection show --active 2>/dev/null | head -1))" ;;
+			*) warn "Network: ${st:-unknown}" ;; esac
+	fi
+
+	head1 "Disk"
+	df -h / /var/home 2>/dev/null | awk 'NR>1 && !seen[$1]++ {printf "    %s used of %s (%s free) on %s\n", $3, $2, $4, $6}'
+
+	head1 "Errors since this start (last 12)"
+	journalctl -b -p err --no-pager -o short -n 12 2>/dev/null | sed 's/^/    /' || info "(can't read the system log)"
+	echo
+}
+
+case "${1:-}" in
+	--enroll-key) enroll_key ;;
+	--save) report | tee "$HOME/zurbax-doctor.txt"; echo "Saved to ~/zurbax-doctor.txt" ;;
+	""|--report) report ;;
+	*) sed -n '2,6s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

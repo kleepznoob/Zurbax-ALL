@@ -1,0 +1,72 @@
+#!/bin/sh
+# zurbax-gpu-check: runs at boot, before the desktop starts.
+# The NVIDIA driver can fail to take an NVIDIA card: with Secure Boot on and
+# the Zurbax key not enrolled, the kernel refuses it; NVIDIA's open driver
+# also doesn't support cards older than the GTX 16 / RTX 20 series. Without a
+# driver the desktop would fall back to slow software drawing, so the
+# open-source driver (nouveau) takes the card instead.
+# Writes /run/zurbax/gpu-driver (nvidia, nouveau, i915, amdgpu..., or none) and, when
+# something is wrong, /run/zurbax/gpu-problem (secureboot, unsupported,
+# failed); the desktop shows a notice about it and zurbax-doctor explains it.
+mkdir -p /run/zurbax
+rm -f /run/zurbax/gpu-problem
+log() { echo "zurbax-gpu: $*"; }
+
+cards=""
+for d in /sys/bus/pci/devices/*; do
+	case "$(cat "$d/class" 2>/dev/null)" in 0x03*) cards="$cards ${d##*/}" ;; esac
+done
+nv=""
+for c in $cards; do [ "$(cat "/sys/bus/pci/devices/$c/vendor")" = 0x10de ] && nv="$nv $c"; done
+
+driver_of() { basename "$(readlink "/sys/bus/pci/devices/$1/driver" 2>/dev/null)" 2>/dev/null; }
+
+if [ -z "$nv" ]; then
+	drv=""; for c in $cards; do drv=$(driver_of "$c"); [ -n "$drv" ] && break; done
+	echo "${drv:-none}" >/run/zurbax/gpu-driver
+	log "graphics: ${drv:-no driver} (no NVIDIA card)"
+	exit 0
+fi
+
+# the NVIDIA driver loads early (in the initramfs); give it a few seconds
+unbound=$nv
+for i in $(seq 1 20); do
+	unbound=""
+	for c in $nv; do
+		case "$(driver_of "$c")" in nvidia|nouveau) ;; *) unbound="$unbound $c" ;; esac
+	done
+	[ -z "$unbound" ] && break
+	sleep 0.5
+done
+if [ -z "$unbound" ]; then
+	drv=$(driver_of $nv)
+	echo "$drv" >/run/zurbax/gpu-driver
+	log "NVIDIA card(s)$nv: $drv driver"
+	exit 0
+fi
+
+kmsg=$(journalctl -k -b --no-pager -o cat 2>/dev/null || dmesg 2>/dev/null)
+reason=failed
+if echo "$kmsg" | grep -q -i -E "nvidia.*(key was rejected|required key not available|unsigned module|lockdown)|(key was rejected|required key not available).*nvidia"; then
+	reason=secureboot
+elif echo "$kmsg" | grep -q -i -E "NVRM.*not supported by open|NVRM.*GSP"; then
+	reason=unsupported
+fi
+echo "$reason" >/run/zurbax/gpu-problem
+log "the NVIDIA driver could not take$unbound ($reason); using nouveau"
+# nouveau is blocked from loading by itself on NVIDIA images; asking for it
+# by name still works. modeset=1 in case anything turned its display off.
+if modprobe nouveau modeset=1; then
+	for i in $(seq 1 20); do
+		[ "$(driver_of $unbound)" = nouveau ] && break
+		sleep 0.25
+	done
+fi
+if [ "$(driver_of $unbound)" = nouveau ]; then
+	echo nouveau >/run/zurbax/gpu-driver
+	log "nouveau took the card"
+else
+	echo none >/run/zurbax/gpu-driver
+	log "nouveau could not take the card either; the desktop draws in software"
+fi
+exit 0

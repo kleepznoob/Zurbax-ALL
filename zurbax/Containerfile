@@ -2,7 +2,7 @@
 # The base is Universal Blue's minimal Fedora image (base-main: Fedora's own
 # signed kernel, no desktop). With NVIDIA=1 the signed NVIDIA driver from
 # Universal Blue's akmods (built for that same kernel, signed with their
-# Secure Boot key) is added. Zurbax brings the desktop (SwayFX plus its own C
+# Secure Boot key) is added. Zurbax brings the desktop (Wayfire plus its own C
 # bar, launcher and setup; desktop/), developer tools, AI agents and login.
 # Build from the repository root:
 #   podman build -f zurbax/Containerfile --build-arg NVIDIA=1 -t zurbax .
@@ -10,23 +10,7 @@ ARG BASE_IMAGE=ghcr.io/ublue-os/base-main:latest
 ARG AKMODS_NVIDIA=ghcr.io/ublue-os/akmods-nvidia-open:main-45
 ARG FEDORA=45
 
-# 1. SwayFX 0.6: sway 1.12 with rounded corners, shadows, blur and
-#    animations (Fedora has its effects library, scenefx, but not SwayFX)
-FROM quay.io/fedora/fedora:${FEDORA} AS sway
-RUN dnf5 -y install --setopt=install_weak_deps=False \
-	gcc meson ninja-build pkgconf-pkg-config curl tar scenefx-devel \
-	wlroots-devel wayland-devel wayland-protocols-devel libxkbcommon-devel \
-	json-c-devel pcre2-devel cairo-devel pango-devel gdk-pixbuf2-devel \
-	libinput-devel libevdev-devel libdrm-devel pixman-devel libxcb-devel xcb-util-wm-devel
-RUN mkdir -p /src && cd /src \
-	&& { curl -fsSL -o swayfx.tar.gz https://github.com/WillPower3309/swayfx/archive/refs/tags/0.6.tar.gz \
-	  || curl -fsSL -o swayfx.tar.gz https://github.com/WillPower3309/swayfx/archive/refs/tags/v0.6.tar.gz; } \
-	&& tar xzf swayfx.tar.gz && mv swayfx-* swayfx && cd swayfx \
-	&& meson setup build --prefix=/usr --buildtype=release -Dwerror=false -Dman-pages=disabled \
-		-Dswaybar=false -Dswaynag=false -Dtray=disabled -Dgdk-pixbuf=enabled \
-	&& ninja -C build sway/sway && ./build/sway/sway --version
-
-# 2. the Zurbax desktop: bar, launcher and setup, in C (GTK 4 + layer-shell),
+# 1. the Zurbax desktop: bar, dock, launcher and setup, in C (GTK 4 + layer-shell),
 #    and the installer for the install USB (GTK 3, like Fedora's installer)
 FROM quay.io/fedora/fedora:${FEDORA} AS desktop
 RUN dnf5 -y install --setopt=install_weak_deps=False \
@@ -36,14 +20,13 @@ COPY desktop /src/desktop
 RUN cd /src/desktop && meson setup build --prefix=/usr -Dlayer_shell=enabled -Dinstaller=enabled \
 	&& ninja -C build && DESTDIR=/out meson install -C build
 
-# 3. the signed NVIDIA driver packages (only their RPMs are used)
+# 2. the signed NVIDIA driver packages (only their RPMs are used)
 FROM ${AKMODS_NVIDIA} AS akmods
 
-# 4. base + drivers + Zurbax
+# 3. base + drivers + Zurbax
 FROM ${BASE_IMAGE}
 ARG NVIDIA=0
 COPY --from=akmods /rpms /tmp/akmods-rpms
-COPY --from=sway /src/swayfx/build/sway/sway /tmp/zurbax/sway
 COPY --from=desktop /out /tmp/zurbax/desktop-out
 COPY desktop /tmp/zurbax/edition-desktop
 COPY distro/package /tmp/zurbax/distro/package

@@ -47,13 +47,13 @@ printf '%s\n' "[code]" "name=Visual Studio Code" "baseurl=https://packages.micro
 dnf5 -y install code
 rpm -q code
 sed -i 's/^enabled=1/enabled=0/' /etc/yum.repos.d/vscode.repo   # new versions come with new Zurbax images
-# our sway: SwayFX 0.6 (sway 1.12 with rounded corners, shadows, blur; built
-# in the first stage), with its effects library
-dnf5 -y install --setopt=install_weak_deps=False scenefx
-# Fedora's plain sway stays, as the fallback when SwayFX can't run (software
-# rendering, as in many virtual machines)
-cp /usr/bin/sway /usr/bin/sway-plain
-install -m 0755 $Z/sway /usr/bin/sway
+# the window system: Wayfire (floating windows with minimize, maximize and
+# close, animations, blur); Fedora's sway stays as the fallback for machines
+# without a working GPU driver
+dnf5 -y install --setopt=install_weak_deps=False wayfire xorg-x11-server-Xwayland adwaita-cursor-theme
+# for zurbax-doctor: graphics card names and the Secure Boot key
+dnf5 -y install --setopt=install_weak_deps=False --skip-unavailable pciutils mokutil
+wayfire --version
 sway --version
 
 if [ "${NVIDIA:-0}" = 1 ]; then
@@ -123,11 +123,14 @@ color-scheme='prefer-dark'
 gtk-theme='Adwaita-dark'
 font-antialiasing='rgba'
 font-hinting='slight'
+
+[org.gnome.desktop.wm.preferences]
+button-layout=':minimize,maximize,close'
 EOC
 glib-compile-schemas /usr/share/glib-2.0/schemas
 for v in 3.0 4.0; do
 	install -d /etc/gtk-$v
-	printf '[Settings]\ngtk-font-name=Inter 11\ngtk-application-prefer-dark-theme=1\n' >/etc/gtk-$v/settings.ini
+	printf '[Settings]\ngtk-font-name=Inter 11\ngtk-application-prefer-dark-theme=1\ngtk-decoration-layout=:minimize,maximize,close\n' >/etc/gtk-$v/settings.ini
 done
 fc-list | grep -qi "Inter" && echo "Inter installed"
 
@@ -145,8 +148,7 @@ cp -a $Z/edition-desktop/themes $Z/edition-desktop/templates /usr/share/zurbax/
 zurbax-theme --system zurbax
 ls /usr/share/zurbax/current
 install -D -m 0644 $Z/edition-desktop/sway/config /etc/zurbax/sway.conf
-install -m 0644 $Z/edition-desktop/sway/fx.conf /etc/zurbax/fx.conf
-printf 'include /etc/zurbax/sway.conf\ninclude /etc/zurbax/fx.conf\n' >/etc/zurbax/sway-fx.conf
+
 mkdir -p /etc/zurbax/sway.d
 install -D -m 0755 $D/zurbax-shell/files/zurbax-session /usr/bin/zurbax-session
 for f in $Z/edition-desktop/data/*.desktop; do install -D -m 0644 "$f" /usr/share/applications/; done
@@ -183,6 +185,10 @@ for f in /usr/share/wayland-sessions/*.desktop /usr/share/xsessions/*.desktop; d
 done
 install -D -m 0755 $Z/edition/files/zurbax-autologin /usr/libexec/zurbax/zurbax-autologin
 install -D -m 0644 $Z/edition/files/zurbax-autologin.service /usr/lib/systemd/system/zurbax-autologin.service
+# the graphics card always gets a driver: nouveau when NVIDIA's can't take it
+install -D -m 0755 $Z/edition/files/zurbax-gpu-check /usr/libexec/zurbax/zurbax-gpu-check
+install -D -m 0644 $Z/edition/files/zurbax-gpu-check.service /usr/lib/systemd/system/zurbax-gpu-check.service
+ln -sf ../zurbax-gpu-check.service /usr/lib/systemd/system/multi-user.target.wants/zurbax-gpu-check.service
 systemctl enable zurbax-autologin.service greetd.service NetworkManager.service bluetooth.service
 systemctl set-default graphical.target
 # The installer can set the default boot target to text (multi-user) in /etc,

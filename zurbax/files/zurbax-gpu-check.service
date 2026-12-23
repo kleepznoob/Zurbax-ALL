@@ -1,0 +1,15 @@
+[Unit]
+Description=Zurbax: make sure the graphics card has a driver
+DefaultDependencies=no
+After=systemd-modules-load.service systemd-udevd.service systemd-journald.service
+Before=greetd.service zurbax-autologin.service display-manager.service
+Wants=systemd-udevd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/zurbax/zurbax-gpu-check
+TimeoutStartSec=30
+
+[Install]
+WantedBy=multi-user.target

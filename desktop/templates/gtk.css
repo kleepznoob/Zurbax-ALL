@@ -18,6 +18,7 @@ window.zx-dock { background: transparent; }
 .zx-dock-item .ind { min-width: 4px; min-height: 4px; border-radius: 2px; margin-right: 4px; background: transparent; }
 .zx-dock-item .ind.open { background: alpha(@zx_fg, .75); }
 .zx-dock-item .ind.focused { background: @zx_accent; }
+.zx-dock-item .ind.minimized { background: alpha(@zx_fg, .28); }
 .zx-dock-item .icon { transition: transform 140ms ease-out; }
 .zx-dock-item .icon:hover { transform: scale(1.16); }
 .zx-dock-item .fallback { min-width: 46px; min-height: 46px; border-radius: 12px; background: @zx_bg3; }

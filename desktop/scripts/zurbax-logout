@@ -1,0 +1,6 @@
+#!/bin/sh
+# zurbax-logout: end the desktop session, whichever window system runs it
+if pgrep -u "$(id -u)" -x wayfire >/dev/null; then
+	exec pkill -TERM -u "$(id -u)" -x wayfire
+fi
+exec swaymsg exit

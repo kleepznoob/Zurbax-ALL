@@ -14,7 +14,9 @@ if layer_shell.found()
   deps += layer_shell
 endif
 
-common = static_library('zx', 'common/zx.c', c_args: args, dependencies: deps)
+m = meson.get_compiler('c').find_library('m', required: false)
+deps += m
+common = static_library('zx', 'common/zx.c', 'common/wm.c', c_args: args, dependencies: deps)
 
 foreach prog : ['bar', 'dock', 'launchpad', 'launcher', 'setup']
   executable('zurbax-' + prog, prog / 'main.c',
