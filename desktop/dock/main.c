@@ -496,9 +496,11 @@ static void dock_new(GtkApplication *app, GdkMonitor *monitor)
 #ifdef HAVE_LAYER_SHELL
 	gtk_layer_init_for_window(GTK_WINDOW(win));
 	gtk_layer_set_namespace(GTK_WINDOW(win), "zurbax-dock");
-	/* the bottom layer: the bar (top layer) claims its strip first, so it
-	 * spans the whole width and the dock sits below it */
-	gtk_layer_set_layer(GTK_WINDOW(win), GTK_LAYER_SHELL_LAYER_BOTTOM);
+	/* the top layer: above windows, like the macOS dock (a full-screen
+	 * window still covers it); its space is kept free of maximized windows.
+	 * It appears after the bar (show_docks), so the bar's strip spans the
+	 * whole width and the dock sits below it. */
+	gtk_layer_set_layer(GTK_WINDOW(win), GTK_LAYER_SHELL_LAYER_TOP);
 	gtk_layer_set_monitor(GTK_WINDOW(win), monitor);
 	/* left edge only: centred top to bottom, like the macOS dock */
 	gtk_layer_set_anchor(GTK_WINDOW(win), GTK_LAYER_SHELL_EDGE_LEFT, TRUE);
@@ -516,6 +518,42 @@ static void dock_new(GtkApplication *app, GdkMonitor *monitor)
 	gtk_window_present(GTK_WINDOW(win));
 }
 
+static guint bar_watch, bar_timeout;
+
+static gboolean show_docks(gpointer app)
+{
+	if (bar_watch)
+		g_bus_unwatch_name(bar_watch);
+	if (bar_timeout)
+		g_source_remove(bar_timeout);
+	bar_watch = bar_timeout = 0;
+	if (docks->len)
+		return G_SOURCE_REMOVE;
+	GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
+	for (guint i = 0; i < g_list_model_get_n_items(monitors); i++) {
+		g_autoptr(GdkMonitor) m = g_list_model_get_item(monitors, i);
+		dock_new(app, m);
+	}
+	refresh(NULL);
+	zx_wm_watch(on_wm_changed, NULL);
+	g_application_release(G_APPLICATION(app));
+	g_printerr("zurbax-dock: ready (%u monitor%s)\n", docks->len, docks->len == 1 ? "" : "s");
+	return G_SOURCE_REMOVE;
+}
+
+static gboolean bar_timed_out(gpointer app)
+{
+	bar_timeout = 0;
+	return show_docks(app);
+}
+
+static void bar_appeared(GDBusConnection *c, const char *name, const char *owner, gpointer app)
+{
+	(void)c; (void)name; (void)owner;
+	/* the bar's name comes just before its window: give that a moment */
+	g_timeout_add(500, show_docks, app);
+}
+
 static void activate(GtkApplication *app, gpointer data)
 {
 	if (docks)
@@ -524,14 +562,12 @@ static void activate(GtkApplication *app, gpointer data)
 	docks = g_ptr_array_new();
 	items = g_ptr_array_new_with_free_func((GDestroyNotify)item_free);
 	load_kept();
-	GListModel *monitors = gdk_display_get_monitors(gdk_display_get_default());
-	for (guint i = 0; i < g_list_model_get_n_items(monitors); i++) {
-		g_autoptr(GdkMonitor) m = g_list_model_get_item(monitors, i);
-		dock_new(app, m);
-	}
-	refresh(NULL);
-	zx_wm_watch(on_wm_changed, NULL);
-	g_printerr("zurbax-dock: ready (%u monitor%s)\n", docks->len, docks->len == 1 ? "" : "s");
+	/* the dock and the bar both sit on the top layer, and the one that comes
+	 * first keeps its strip whole: wait for the bar (up to 4 s) */
+	g_application_hold(G_APPLICATION(app));
+	bar_watch = g_bus_watch_name(G_BUS_TYPE_SESSION, "org.zurbax.Bar", G_BUS_NAME_WATCHER_FLAGS_NONE,
+				     bar_appeared, NULL, app, NULL);
+	bar_timeout = g_timeout_add(4000, bar_timed_out, app);
 }
 
 int main(int argc, char **argv)
